@@ -4,6 +4,7 @@ import { LoginPage, RecoverPage, SignupPage } from './pages/AuthPages';
 import { UnlockPage } from './pages/UnlockPage';
 import { JournalPage } from './pages/JournalPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { InsightsPage } from './pages/InsightsPage';
 import { AdminPage } from './pages/AdminPage';
 import { LockIcon } from './components/ui';
 import { ConfirmDialogHost } from './components/ConfirmDialog';
@@ -39,6 +40,7 @@ export default function App() {
           <NavLink to="/" end>
             Entries
           </NavLink>
+          <NavLink to="/insights">Insights</NavLink>
           <NavLink to="/settings">Settings</NavLink>
           {isAdmin && <NavLink to="/admin">Admin</NavLink>}
           <button className="ghost" onClick={async () => (await confirmDiscard()) && logout()}>
@@ -49,6 +51,7 @@ export default function App() {
       <main className="main">
         <Routes>
           <Route path="/" element={<JournalPage />} />
+          <Route path="/insights" element={<InsightsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/admin" element={isAdmin ? <AdminPage /> : <Navigate to="/" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />

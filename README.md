@@ -33,6 +33,8 @@ This README is the developer guide: what the app does, how it is put together, a
   **feeling words**, grouped by energy and pleasantness.
 - **Your year.** A calendar heatmap with two views: **Written** (days with an entry, plus your streak) and
   **Mood** (each day coloured by its rating).
+- **Insights.** Charts of your mood over the last 30 days, 90 days or year: 7-day average, how your days
+  went, the best weekday, and your most frequent feelings. Computed in the browser.
 - **Greeting.** A greeting with the local weather and a daily stoic quote.
 - **Weekly mood email** (opt-in). Every Sunday: how many days you rated, your average, and how the ratings
   were spread.
@@ -133,10 +135,11 @@ JournalApp/
         ├── drafts.ts               Encrypted unsaved-draft storage
         ├── entries.ts              Fetch + decrypt many entries (export, calendar, insights)
         ├── export.ts               Markdown / JSON export formats
+        ├── insights.ts             Pure calculations behind the Insights charts
         ├── unsaved.ts              "Unsaved changes?" guard shared across the app
         ├── activity.ts             Pure heatmap helpers (grid, streak, mood average)
-        ├── components/             ActivityHeatmap, ConfirmDialog, ReauthDialog, RecoveryCodeDialog, ui
-        ├── pages/                  Journal, Settings, Admin, Auth (login/signup/recover), Unlock
+        ├── components/             ActivityHeatmap, Charts, ConfirmDialog, ReauthDialog, RecoveryCodeDialog, ui
+        ├── pages/                  Journal, Insights, Settings, Admin, Auth (login/signup/recover), Unlock
         └── styles.css              All styles; theme tokens at the top (light + dark)
 ```
 
@@ -294,6 +297,20 @@ Other protections:
   conflict prompt rather than being overwritten.
 - The browser's own leave-page prompt (the only thing browsers allow on reload or tab close) appears only if
   the latest change hasn't reached the draft yet.
+
+### Insights
+- `/insights` loads the last year's entries once ([entries.ts](frontend/src/entries.ts)), so switching between
+  30 days, 90 days and Year is instant. [insights.ts](frontend/src/insights.ts) computes everything: rated days,
+  7-day rolling average (gaps where a window has no ratings), rating distribution, average per weekday, and
+  feeling counts with the average rating on those days.
+- Charts are hand-written SVG/HTML in [Charts.tsx](frontend/src/components/Charts.tsx), with no chart library.
+  They follow one mark spec: 2px lines, dots with a 2px surface ring, bars no thicker than 24px with a 4px
+  rounded end, and solid hairline grids. The mood-over-time chart has a crosshair tooltip (also reachable with
+  the arrow keys) and a "View as a table" fallback. The other charts print their values.
+- Weekday averages use a dot plot rather than bars, because the rating scale starts at 1, not 0.
+- Colours: `--chart-line` (the series that matters), `--chart-context` (grey context), `--chart-grid`, and the
+  mood scale `--hm-r1…5` shared with the calendar. The scale was checked with a palette validator: lightness is
+  monotone on each arm, steps are visibly apart, and the neutral clears 2:1 against the surface, in both themes.
 
 ### Recovery codes
 - **Created** at signup (`SignupRequest.recovery`) or in Settings (`PUT /me/recovery`, which needs the current
