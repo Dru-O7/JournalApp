@@ -3,7 +3,7 @@
  *
  *   password ──PBKDF2-SHA256 (600k, salt = app + username)──▶ master key
  *   master key ──HKDF "auth"──▶ authKey   (sent to the server, which stores only bcrypt(authKey))
- *   master key ──HKDF "enc" ──▶ KEK       (never leaves the browser)
+ *   master key ──HKDF "kek" ──▶ KEK       (never leaves the browser)
  *   KEK wraps a random 256-bit data key (DEK); the server stores only the wrapped DEK.
  *   DEK encrypts each entry with AES-256-GCM, binding the entry id as associated data.
  *
