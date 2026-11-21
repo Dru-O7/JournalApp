@@ -7,8 +7,11 @@
  *   KEK wraps a random 256-bit data key (DEK); the server stores only the wrapped DEK.
  *   DEK encrypts each entry with AES-256-GCM, binding the entry id as associated data.
  *
+ *   An optional recovery code (160 random bits) wraps the same DEK through its own HKDF-derived key,
+ *   so a forgotten password can be reset without the server ever holding a usable key.
+ *
  * The server and database therefore never hold anything that decrypts journal entries.
- * Consequence: if a user forgets their password, their entries cannot be recovered by anyone.
+ * Consequence: a user who forgets their password and has no recovery code loses their entries.
  */
 
 import { isRating, normaliseFeelings, type Rating } from './mood';
@@ -63,6 +66,8 @@ function randomIv(): Uint8Array<ArrayBuffer> {
 
 // ---------- key derivation ----------
 
+const hkdf = (info: string) => ({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: enc.encode(info) });
+
 export async function deriveKeys(username: string, password: string, iterations = KDF_ITERATIONS): Promise<DerivedKeys> {
   const passwordKey = await subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
   const master = await subtle.deriveBits(
@@ -71,7 +76,6 @@ export async function deriveKeys(username: string, password: string, iterations 
     256,
   );
   const hkdfBase = await subtle.importKey('raw', master, 'HKDF', false, ['deriveBits', 'deriveKey']);
-  const hkdf = (info: string) => ({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: enc.encode(info) });
 
   const authKey = toHex(await subtle.deriveBits(hkdf('journal-app/auth'), hkdfBase, 256));
   const kek = await subtle.deriveKey(hkdf('journal-app/kek'), hkdfBase, { name: 'AES-GCM', length: 256 }, false, [
@@ -107,6 +111,63 @@ export function unwrapDataKey(w: WrappedKey, kek: CryptoKey, extractable = false
     extractable,
     ['encrypt', 'decrypt'],
   );
+}
+
+// ---------- recovery code ----------
+
+/** Crockford base32: no I, L, O or U, so the code is easy to read back and type. */
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+const RECOVERY_CHARS = 32; // 160 bits
+
+export interface RecoveryKey {
+  authKey: string;
+  wrappedKey: string;
+  wrappedKeyIv: string;
+}
+
+/** A new random code, shown as 8 groups of 4 characters, e.g. 7K3M-…. */
+export function generateRecoveryCode(): string {
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(20));
+  let out = '';
+  let value = 0;
+  let bits = 0;
+  for (const b of bytes) {
+    value = (value << 8) | b;
+    bits += 8;
+    while (bits >= 5) {
+      out += CROCKFORD[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+    value &= (1 << bits) - 1;
+  }
+  return out.match(/.{4}/g)!.join('-');
+}
+
+/** Canonical form of a typed code (case, spaces, dashes and look-alike letters forgiven), or null if invalid. */
+export function normaliseRecoveryCode(input: string): string | null {
+  const s = input.toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+  return s.length === RECOVERY_CHARS && [...s].every((c) => CROCKFORD.includes(c)) ? s : null;
+}
+
+/** The two keys a recovery code yields: one proves it to the server, the other wraps the data key. */
+export async function deriveRecoveryKeys(code: string): Promise<DerivedKeys> {
+  const normalised = normaliseRecoveryCode(code);
+  if (!normalised) throw new Error('That is not a valid recovery code.');
+  // The code is already high-entropy, so no slow password hashing is needed.
+  const base = await subtle.importKey('raw', enc.encode(normalised), 'HKDF', false, ['deriveBits', 'deriveKey']);
+  const authKey = toHex(await subtle.deriveBits(hkdf('journal-app/recovery-auth'), base, 256));
+  const kek = await subtle.deriveKey(hkdf('journal-app/recovery-kek'), base, { name: 'AES-GCM', length: 256 }, false, [
+    'wrapKey',
+    'unwrapKey',
+  ]);
+  return { authKey, kek };
+}
+
+/** Makes a new code for an extractable data key: the code to show once, and what the server stores. */
+export async function createRecovery(dataKey: CryptoKey): Promise<{ code: string; recovery: RecoveryKey }> {
+  const code = generateRecoveryCode();
+  const { authKey, kek } = await deriveRecoveryKeys(code);
+  return { code, recovery: { authKey, ...(await wrapDataKey(dataKey, kek)) } };
 }
 
 // ---------- entries ----------

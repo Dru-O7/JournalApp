@@ -5,7 +5,7 @@
  * Optionally set E2E_DUMP_FILE to a path the test writes raw API responses to, for inspection.
  */
 import { describe, expect, it } from 'vitest';
-import { decryptEntry, deriveKeys, encryptEntry, generateDataKey, unwrapDataKey, wrapDataKey } from './crypto';
+import { createRecovery, decryptEntry, deriveKeys, deriveRecoveryKeys, encryptEntry, generateDataKey, unwrapDataKey, wrapDataKey } from './crypto';
 
 const BASE = process.env.E2E_BASE_URL;
 
@@ -95,5 +95,39 @@ describe.skipIf(!BASE)('end-to-end against a running server', () => {
       const fs = await import('node:fs');
       fs.writeFileSync(process.env.E2E_DUMP_FILE, JSON.stringify({ run, secret: SECRET_TEXT, alice: `alice_${run}` }));
     }
+  });
+
+  it('resets a forgotten password with a recovery code and keeps entries readable', async () => {
+    const name = `rec_${run}`;
+    const pw = await deriveKeys(name, 'first password 123');
+    const dataKey = await generateDataKey();
+    const first = await createRecovery(dataKey);
+    const su = await call('POST', '/auth/signup', { username: name, authKey: pw.authKey, ...(await wrapDataKey(dataKey, pw.kek)), recovery: first.recovery });
+    expect(su.status).toBe(201);
+    expect(su.raw).not.toContain(first.code.replace(/-/g, ''));
+    const token: string = su.json.token;
+    const entryId = crypto.randomUUID();
+    await call('POST', '/entries', { id: entryId, timeZone: 'UTC', ...(await encryptEntry(dataKey, entryId, { title: 't', content: SECRET_TEXT, rating: null, feelings: [] })) }, token);
+
+    // the password is forgotten: only the recovery code is left
+    const rk = await deriveRecoveryKeys(first.code);
+    const start = await call('POST', '/auth/recovery/start', { username: name, recoveryAuthKey: rk.authKey });
+    expect(start.status).toBe(200);
+    const recovered = await unwrapDataKey({ wrappedKey: start.json.recoveryWrappedKey, wrappedKeyIv: start.json.recoveryWrappedKeyIv }, rk.kek, true);
+    const next = await deriveKeys(name, 'second password 456');
+    const second = await createRecovery(recovered);
+    const done = await call('POST', '/auth/recovery/complete', {
+      username: name, recoveryAuthKey: rk.authKey, newAuthKey: next.authKey, ...Object.fromEntries(Object.entries(await wrapDataKey(recovered, next.kek)).map(([k, v]) => [`new${k[0].toUpperCase()}${k.slice(1)}`, v])),
+      newRecovery: second.recovery,
+    });
+    expect(done.status).toBe(200);
+
+    // old session and old code are dead; the new password opens the same entries
+    expect((await call('GET', '/me', undefined, token)).status).toBe(401);
+    expect((await call('POST', '/auth/recovery/start', { username: name, recoveryAuthKey: rk.authKey })).status).toBe(401);
+    const login = await call('POST', '/auth/login', { username: name, authKey: next.authKey });
+    const key = await unwrapDataKey(login.json.user, next.kek);
+    const rec = await call('GET', `/entries/${entryId}`, undefined, login.json.token);
+    expect((await decryptEntry(key, entryId, rec.json.ciphertext, rec.json.iv)).content).toBe(SECRET_TEXT);
   });
 });

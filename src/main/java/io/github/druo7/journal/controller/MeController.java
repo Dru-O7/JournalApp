@@ -40,6 +40,12 @@ public class MeController {
         return userService.changeCredentials(me.id(), req, http.getRemoteAddr());
     }
 
+    @PutMapping("/recovery")
+    public MeResponse setRecovery(@AuthenticationPrincipal AuthenticatedUser me, @Valid @RequestBody SetRecoveryRequest req,
+                                  HttpServletRequest http) {
+        return userService.setRecovery(me.id(), req, http.getRemoteAddr());
+    }
+
     @PostMapping("/logout-everywhere")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void logoutEverywhere(@AuthenticationPrincipal AuthenticatedUser me) {

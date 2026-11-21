@@ -38,6 +38,8 @@ This README is the developer guide: what the app does, how it is put together, a
   were spread.
 - **No lost writing.** Unsaved changes are kept as an encrypted draft in the browser and restored after a
   reload. Leaving with unsaved changes asks first, in an in-app dialog.
+- **Recovery code.** A one-time code, shown at signup (or created in Settings), that resets a forgotten
+  password without losing entries. Each code works once; a new one is issued after use.
 - **Export.** Download every entry as Markdown or JSON, decrypted in the browser (Settings).
 - **Accounts.** Change username or password (entries stay readable), log out of all devices, delete the
   account. Admins can list accounts and create other admins, but cannot read entries.
@@ -133,8 +135,8 @@ JournalApp/
         ├── export.ts               Markdown / JSON export formats
         ├── unsaved.ts              "Unsaved changes?" guard shared across the app
         ├── activity.ts             Pure heatmap helpers (grid, streak, mood average)
-        ├── components/             ActivityHeatmap, ConfirmDialog, ReauthDialog, ui (shared bits)
-        ├── pages/                  Journal, Settings, Admin, Auth (login/signup), Unlock
+        ├── components/             ActivityHeatmap, ConfirmDialog, ReauthDialog, RecoveryCodeDialog, ui
+        ├── pages/                  Journal, Settings, Admin, Auth (login/signup/recover), Unlock
         └── styles.css              All styles; theme tokens at the top (light + dark)
 ```
 
@@ -210,6 +212,7 @@ The data key, password and decrypted entries are never written to storage.
 |---|---|---|
 | Entry title, text, day rating, feelings | **Only the owner**, in their browser | AES-256-GCM with a per-user data key the server never sees |
 | Unsaved draft (browser only) | Only the owner | Same data key, bound to the user id |
+| Recovery code | Nobody | Never sent. The server stores `bcrypt(recoveryAuthKey)` and the data key wrapped by a key derived from the code |
 | Password | Nobody | Never sent. The browser sends a derived *auth key*; the server stores `bcrypt(authKey)` |
 | Email, city | The running application (to send email / fetch weather) | AES-256-GCM at rest with the server key `APP_DATA_KEY`. A database dump alone reveals nothing |
 | Day rating (1–5) for the weekly email | The running application, **only if the user opts in** | Server-key encrypted copy. Deleted when the user opts out |
@@ -222,6 +225,8 @@ password ──PBKDF2-SHA256, 600k iterations, salt = "journal-app/v1/" + lower(
 master key ──HKDF "journal-app/auth"──▶ auth key   → sent at login, stored as bcrypt
 master key ──HKDF "journal-app/kek" ──▶ KEK        → never leaves the browser
 KEK wraps a random 256-bit data key (DEK)          → server stores only the wrapped DEK + IV
+recovery code (160 random bits, Crockford base32) ──HKDF "journal-app/recovery-auth"──▶ recovery auth key → bcrypt
+                                                  ──HKDF "journal-app/recovery-kek" ──▶ wraps the same DEK
 DEK encrypts each entry: AES-GCM, AAD "journal-app/entry/v1/<entryId>"
 DEK encrypts the draft:  AES-GCM, AAD "journal-app/draft/v1/<userId>"
 ```
@@ -231,7 +236,8 @@ ignores unknown feelings and invalid ratings. The associated data (AAD) means a 
 another entry, or passed off as a draft, without decryption failing.
 
 Consequences:
-- **A forgotten password means the entries are unrecoverable.** That is by design; there is no reset.
+- **A forgotten password is recoverable only with the recovery code.** Without one the entries are lost; the
+  server has nothing that could reset access. The code is high-entropy, so it needs no slow hashing.
 - The salt includes the username, so **changing the username or password** re-derives the keys and re-wraps
   the same data key. Existing entries stay readable, and all other sessions are revoked.
 - Admins can list accounts and create admins. No API returns another user's entries.
@@ -289,6 +295,22 @@ Other protections:
 - The browser's own leave-page prompt (the only thing browsers allow on reload or tab close) appears only if
   the latest change hasn't reached the draft yet.
 
+### Recovery codes
+- **Created** at signup (`SignupRequest.recovery`) or in Settings (`PUT /me/recovery`, which needs the current
+  password so a stolen session can't plant its own code). The browser makes the code, derives two keys from it
+  ([crypto.ts](frontend/src/crypto.ts) `createRecovery`), and sends only the auth key and the wrapped data key.
+- **Shown once** in [RecoveryCodeDialog](frontend/src/components/RecoveryCodeDialog.tsx), with Copy and
+  Download. It closes only after "I have saved my recovery code", and Escape doesn't dismiss it.
+- **Reset** (sign-in page → *Forgot password?*, `session.recover`):
+  1. `POST /auth/recovery/start` proves the code and returns the recovery-wrapped data key.
+  2. The browser unwraps it and re-wraps it under the new password, and makes a fresh code.
+  3. `POST /auth/recovery/complete` stores the new password key and the new code, bumps the token version
+     (signing out every device) and returns a session.
+- Both steps use the login rate limiter and return the same `401` for an unknown user, an account without a
+  code, or a wrong code. Changing the username or password leaves the code valid, because it wraps the same
+  data key.
+- Accounts without a code see a reminder on the journal page linking to Settings.
+
 ### Export
 - Settings → *Export your journal*. [entries.ts](frontend/src/entries.ts) `loadEntries` pages through
   `/entries` (100 at a time) and decrypts each entry. [export.ts](frontend/src/export.ts) writes the file
@@ -317,7 +339,7 @@ Other protections:
 
 | Table | Purpose | Notable columns |
 |---|---|---|
-| `users` | Accounts | `username` (unique, case-insensitive), `auth_hash` (bcrypt), `wrapped_key` + `wrapped_key_iv`, `kdf_version`, `email_enc`, `city_enc`, `weekly_report`, `token_version`, `version` |
+| `users` | Accounts | `username` (unique, case-insensitive), `auth_hash` (bcrypt), `wrapped_key` + `wrapped_key_iv`, `recovery_auth_hash` + `recovery_wrapped_key` + `recovery_wrapped_key_iv` (all or none), `kdf_version`, `email_enc`, `city_enc`, `weekly_report`, `token_version`, `version` |
 | `user_roles` | `USER` / `ADMIN` | Cascades on user delete |
 | `journal_entries` | Entries | `ciphertext` (≤ 200,000 chars), `iv`, `enc_version`, `report_rating_enc`, `entry_date`, `locks_at`, `version`; `UNIQUE (user_id, entry_date)` |
 | `shedlock` | Scheduler lock | |
@@ -326,6 +348,7 @@ Migrations live in [src/main/resources/db/migration](src/main/resources/db/migra
 - `V1__init.sql`: initial schema.
 - `V2__daily_entries.sql`: one entry per day and lock times.
 - `V3__mood_rating.sql`: the named sentiment becomes a 1–5 rating (`report_rating_enc`).
+- `V4__recovery_code.sql`: optional recovery-code columns.
 
 Rules:
 - **Never edit a migration that has been applied.** Flyway checks checksums and the app won't start. Add a
@@ -344,8 +367,11 @@ validation failures).
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/auth/signup` | Create account (`username`, client-derived `authKey`, `wrappedKey`, `wrappedKeyIv`, optional `email`, `city`, `weeklyReport`) |
+| POST | `/auth/signup` | Create account (`username`, client-derived `authKey`, `wrappedKey`, `wrappedKeyIv`, optional `email`, `city`, `weeklyReport`, `recovery: { authKey, wrappedKey, wrappedKeyIv }`) |
 | POST | `/auth/login` | `{ username, authKey }` → JWT + profile (incl. wrapped data key). `429` when rate limited |
+| POST | `/auth/recovery/start` | `{ username, recoveryAuthKey }` → `{ recoveryWrappedKey, recoveryWrappedKeyIv }`. `401` / `429` like login |
+| POST | `/auth/recovery/complete` | `{ username, recoveryAuthKey, newAuthKey, newWrappedKey, newWrappedKeyIv, newRecovery }` → JWT + profile. Revokes all other tokens |
+| PUT | `/me/recovery` | `{ currentAuthKey, recovery }`: set up or replace the recovery code |
 | GET / PATCH | `/me` | Own profile / update email, city, weekly-report opt-in (opting out deletes stored ratings) |
 | PUT | `/me/credentials` | Change username and/or password (re-wrapped key). Revokes other tokens, returns a new one |
 | POST | `/me/logout-everywhere` | Revoke all tokens |
@@ -487,6 +513,7 @@ Further admins can be created from the Admin page.
 | `app.jwt.secret must decode to at least 32 bytes` / `app.data-key must decode to exactly 32 bytes` | Generate values with `openssl rand -base64 32` |
 | Greeting shows no weather | No `WEATHER_API_KEY`, quota used up, or the plan requires `http://` (see Configuration) |
 | Journal asks for the password after a reload | Expected: the data key is never stored, only kept in memory |
+| Forgot password and no recovery code | The entries cannot be recovered by anyone; that is the cost of end-to-end encryption |
 | `./mvnw verify` fails to start the embedded database | Your platform's binaries aren't in `pom.xml` (see Testing) |
 
 ---

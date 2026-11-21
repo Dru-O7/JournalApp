@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useSession } from '../session';
-import { passwordProblem } from '../crypto';
+import { normaliseRecoveryCode, passwordProblem } from '../crypto';
 import { Alert, LockIcon, PasswordField, TextField, useAction, useFieldError, usePageTitle } from '../components/ui';
 
 export function LoginPage() {
@@ -36,7 +36,7 @@ export function LoginPage() {
           </button>
         </form>
         <p className="small" style={{ marginTop: '1rem' }}>
-          New here? <Link to="/signup">Create a journal</Link>
+          New here? <Link to="/signup">Create a journal</Link> · <Link to="/recover">Forgot password?</Link>
         </p>
       </div>
     </main>
@@ -126,7 +126,10 @@ export function SignupPage() {
           <div className="field">
             <label className="check">
               <input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} required />
-              <span>I understand that if I forget my password, my entries cannot be recovered.</span>
+              <span>
+                I understand that my entries are encrypted with my password. If I forget it, only the recovery code I'm shown next can get
+                them back.
+              </span>
             </label>
           </div>
           <button className="primary full" disabled={busy}>
@@ -135,6 +138,65 @@ export function SignupPage() {
         </form>
         <p className="small" style={{ marginTop: '1rem' }}>
           Already have one? <Link to="/">Sign in</Link>
+        </p>
+      </div>
+    </main>
+  );
+}
+
+/** Forgotten password: a recovery code unwraps the data key in the browser, which is re-wrapped under a new password. */
+export function RecoverPage() {
+  const { recover } = useSession();
+  const [username, setUsername] = useState('');
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const { busy, error, run } = useAction();
+  const { fail, errorFor, clear } = useFieldError();
+  usePageTitle('Reset password');
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    clear();
+    if (!normaliseRecoveryCode(code)) return fail('r-code', 'A recovery code has 32 letters and digits, like 7K3M-Q9TB-…');
+    const problem = passwordProblem(password, username.trim());
+    if (problem) return fail('r-new', problem);
+    if (password !== confirm) return fail('r-confirm', 'Passwords do not match.');
+    run(() => recover(username.trim(), code, password));
+  };
+
+  return (
+    <main className="narrow">
+      <div className="card">
+        <h1 className="row">
+          <LockIcon size={24} /> Reset password
+        </h1>
+        <p className="muted small">
+          Use the recovery code you saved when you set up your journal. Your entries stay readable, and every other device is
+          signed out.
+        </p>
+        <Alert>{error}</Alert>
+        <form onSubmit={submit} onChange={clear}>
+          <div className="field">
+            <label htmlFor="r-username">Username</label>
+            <input id="r-username" type="text" value={username} autoComplete="username" onChange={(e) => setUsername(e.target.value)} required />
+          </div>
+          <TextField
+            id="r-code"
+            label="Recovery code"
+            value={code}
+            onChange={setCode}
+            autoComplete="off"
+            error={errorFor('r-code')}
+          />
+          <PasswordField id="r-new" label="New password" value={password} onChange={setPassword} autoComplete="new-password" error={errorFor('r-new')} />
+          <PasswordField id="r-confirm" label="Confirm new password" value={confirm} onChange={setConfirm} autoComplete="new-password" error={errorFor('r-confirm')} />
+          <button className="primary full" disabled={busy}>
+            {busy ? 'Re-encrypting…' : 'Reset password'}
+          </button>
+        </form>
+        <p className="small" style={{ marginTop: '1rem' }}>
+          Remembered it? <Link to="/">Sign in</Link>
         </p>
       </div>
     </main>

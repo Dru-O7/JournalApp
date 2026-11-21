@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createRecovery,
   decryptDraft,
   decryptEntry,
   encryptDraft,
   deriveKeys,
+  deriveRecoveryKeys,
   encryptEntry,
   generateDataKey,
+  generateRecoveryCode,
+  normaliseRecoveryCode,
   passwordProblem,
   unwrapDataKey,
   wrapDataKey,
@@ -130,5 +134,34 @@ describe('draft encryption', () => {
     expect(await decryptDraft(dek, 'user-1', d.ciphertext, d.iv)).toEqual(plain);
     await expect(decryptDraft(dek, 'user-2', d.ciphertext, d.iv)).rejects.toThrow();
     await expect(decryptEntry(dek, 'user-1', d.ciphertext, d.iv)).rejects.toThrow();
+  });
+});
+
+describe('recovery code', () => {
+  it('is 8 groups of 4 unambiguous characters and different every time', () => {
+    const a = generateRecoveryCode();
+    expect(a).toMatch(/^([0-9A-HJKMNP-TV-Z]{4}-){7}[0-9A-HJKMNP-TV-Z]{4}$/);
+    expect(generateRecoveryCode()).not.toBe(a);
+  });
+
+  it('forgives case, spaces, dashes and look-alike letters, and rejects anything else', () => {
+    const code = '7K3M-Q9TB-0000-1111-ABCD-EFGH-JKMN-PQRS';
+    expect(normaliseRecoveryCode(' 7k3m q9tb oooo iLiI abcd efgh jkmn pqrs ')).toBe(normaliseRecoveryCode(code));
+    expect(normaliseRecoveryCode('7K3M-Q9TB')).toBeNull();
+    expect(normaliseRecoveryCode(code.replace('A', 'U'))).toBeNull();
+  });
+
+  it('unwraps the same data key as the password, and a wrong code cannot', async () => {
+    const dek = await generateDataKey();
+    const entry = await encryptEntry(dek, 'e1', { title: 'T', content: 'kept', rating: null, feelings: [] });
+    const { code, recovery } = await createRecovery(dek);
+
+    const { authKey, kek } = await deriveRecoveryKeys(code.toLowerCase());
+    expect(authKey).toBe(recovery.authKey);
+    const recovered = await unwrapDataKey(recovery, kek);
+    expect((await decryptEntry(recovered, 'e1', entry.ciphertext, entry.iv)).content).toBe('kept');
+
+    const wrong = await deriveRecoveryKeys(generateRecoveryCode());
+    await expect(unwrapDataKey(recovery, wrong.kek)).rejects.toThrow();
   });
 });

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, setToken, setUnauthorizedHandler, type AuthResponse, type Me } from './api';
-import { deriveKeys, generateDataKey, unwrapDataKey, wrapDataKey } from './crypto';
+import { createRecovery, deriveKeys, deriveRecoveryKeys, generateDataKey, unwrapDataKey, wrapDataKey } from './crypto';
 
 /**
  * Session state.
@@ -20,6 +20,12 @@ interface SessionValue {
    * writing survives) and a password prompt is shown; see {@link SessionValue.reauthenticate}.
    */
   expired: boolean;
+  /** A recovery code to show once (after signup, set-up or a reset), until the user confirms saving it. */
+  recoveryCode: ShownRecoveryCode | null;
+  dismissRecoveryCode(): void;
+  setUpRecovery(currentPassword: string): Promise<void>;
+  /** Resets a forgotten password with a recovery code and signs in. */
+  recover(username: string, code: string, newPassword: string): Promise<void>;
   reauthenticate(password: string): Promise<void>;
   login(username: string, password: string): Promise<void>;
   signup(input: { username: string; password: string; email: string; city: string; weeklyReport: boolean }): Promise<void>;
@@ -27,6 +33,11 @@ interface SessionValue {
   changeCredentials(currentPassword: string, newUsername: string, newPassword: string): Promise<void>;
   setMe(me: Me): void;
   logout(notice?: string): void;
+}
+
+export interface ShownRecoveryCode {
+  code: string;
+  reason: 'signup' | 'replaced' | 'reset';
 }
 
 const TOKEN_KEY = 'journal.token';
@@ -56,6 +67,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [dataKey, setDataKey] = useState<CryptoKey | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
+  const [recoveryCode, setRecoveryCode] = useState<ShownRecoveryCode | null>(null);
+  const dismissRecoveryCode = useCallback(() => setRecoveryCode(null), []);
   const statusRef = useRef<Status>(status);
   statusRef.current = status;
 
@@ -64,6 +77,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setMe(null);
     setDataKey(null);
     setExpired(false);
+    setRecoveryCode(null);
     setNotice(message ?? null);
     setStatus('signed-out');
   }, []);
@@ -115,7 +129,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signup = useCallback<SessionValue['signup']>(
     async ({ username, password, email, city, weeklyReport }) => {
       const { authKey, kek } = await deriveKeys(username, password);
-      const wrapped = await wrapDataKey(await generateDataKey(), kek);
+      const dataKey = await generateDataKey();
+      const wrapped = await wrapDataKey(dataKey, kek);
+      const { code, recovery } = await createRecovery(dataKey);
       const res = await api.signup({
         username,
         authKey,
@@ -123,8 +139,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         email: email.trim() || undefined,
         city: city.trim() || undefined,
         weeklyReport,
+        recovery,
       });
       await accept(res, kek);
+      setRecoveryCode({ code, reason: 'signup' });
     },
     [accept],
   );
@@ -154,6 +172,51 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [me],
   );
 
+  const setUpRecovery = useCallback(
+    async (currentPassword: string) => {
+      if (!me) throw new Error('Not signed in');
+      const current = await deriveKeys(me.username, currentPassword);
+      let exportable: CryptoKey;
+      try {
+        exportable = await unwrapDataKey(me, current.kek, true);
+      } catch {
+        throw new Error('Current password is incorrect.');
+      }
+      const { code, recovery } = await createRecovery(exportable);
+      const replaced = me.hasRecovery;
+      setMe(await api.setRecovery(current.authKey, recovery));
+      setRecoveryCode({ code, reason: replaced ? 'replaced' : 'signup' });
+    },
+    [me],
+  );
+
+  const recover = useCallback(
+    async (username: string, code: string, newPassword: string) => {
+      const keys = await deriveRecoveryKeys(code); // throws on a malformed code
+      const start = await api.recoveryStart(username, keys.authKey);
+      let dataKey: CryptoKey;
+      try {
+        dataKey = await unwrapDataKey({ wrappedKey: start.recoveryWrappedKey, wrappedKeyIv: start.recoveryWrappedKeyIv }, keys.kek, true);
+      } catch {
+        throw new Error('Incorrect username or recovery code.');
+      }
+      const next = await deriveKeys(username, newPassword);
+      const wrapped = await wrapDataKey(dataKey, next.kek);
+      const fresh = await createRecovery(dataKey); // the used code is retired
+      const res = await api.recoveryComplete({
+        username,
+        recoveryAuthKey: keys.authKey,
+        newAuthKey: next.authKey,
+        newWrappedKey: wrapped.wrappedKey,
+        newWrappedKeyIv: wrapped.wrappedKeyIv,
+        newRecovery: fresh.recovery,
+      });
+      await accept(res, next.kek);
+      setRecoveryCode({ code: fresh.code, reason: 'reset' });
+    },
+    [accept],
+  );
+
   const changeCredentials = useCallback(
     async (currentPassword: string, newUsername: string, newPassword: string) => {
       if (!me) throw new Error('Not signed in');
@@ -179,8 +242,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<SessionValue>(
-    () => ({ status, me, dataKey, notice, expired, reauthenticate, login, signup, unlock, changeCredentials, setMe, logout }),
-    [status, me, dataKey, notice, expired, reauthenticate, login, signup, unlock, changeCredentials, logout],
+    () => ({
+      status, me, dataKey, notice, expired, recoveryCode, dismissRecoveryCode, setUpRecovery, recover,
+      reauthenticate, login, signup, unlock, changeCredentials, setMe, logout,
+    }),
+    [status, me, dataKey, notice, expired, recoveryCode, dismissRecoveryCode, setUpRecovery, recover,
+      reauthenticate, login, signup, unlock, changeCredentials, logout],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

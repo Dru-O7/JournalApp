@@ -36,6 +36,17 @@ public class User {
     @Column(name = "kdf_version", nullable = false)
     private short kdfVersion = 1;
 
+    /** bcrypt of the auth key derived from the recovery code; null when recovery is not set up. */
+    @Column(name = "recovery_auth_hash", length = 100)
+    private String recoveryAuthHash;
+
+    /** The same data key, wrapped with a key derived from the recovery code. */
+    @Column(name = "recovery_wrapped_key", length = 200)
+    private String recoveryWrappedKey;
+
+    @Column(name = "recovery_wrapped_key_iv", length = 24)
+    private String recoveryWrappedKeyIv;
+
     @Column(name = "email_enc", columnDefinition = "text")
     private String emailEnc;
 
@@ -74,6 +85,16 @@ public class User {
 
     public boolean isAdmin() {
         return roles.contains(Role.ADMIN);
+    }
+
+    public boolean hasRecovery() {
+        return recoveryAuthHash != null;
+    }
+
+    public void setRecovery(String authHash, String wrappedKey, String wrappedKeyIv) {
+        this.recoveryAuthHash = authHash;
+        this.recoveryWrappedKey = wrappedKey;
+        this.recoveryWrappedKeyIv = wrappedKeyIv;
     }
 
     public void bumpTokenVersion() {

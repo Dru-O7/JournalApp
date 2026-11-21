@@ -15,6 +15,7 @@ export function SettingsPage() {
       <div className="grid-2" style={{ marginTop: '1rem' }}>
         <ProfileCard />
         <ExportCard />
+        <RecoveryCard />
         <CredentialsCard />
         <SessionsCard />
         <DeleteCard />
@@ -104,6 +105,41 @@ function ExportCard() {
         </button>
       </div>
     </div>
+  );
+}
+
+function RecoveryCard() {
+  const { me, setUpRecovery } = useSession();
+  const [password, setPassword] = useState('');
+  const { busy, error, run } = useAction();
+  const has = me?.hasRecovery ?? false;
+  // The journal page's reminder links here.
+  useEffect(() => {
+    if (window.location.hash === '#recovery') document.getElementById('recovery')?.scrollIntoView({ block: 'center' });
+  }, []);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    run(async () => {
+      await setUpRecovery(password);
+      setPassword('');
+    });
+  };
+
+  return (
+    <form className="card" id="recovery" onSubmit={submit}>
+      <h2>Recovery code</h2>
+      <p className="muted small">
+        {has
+          ? 'Set up. If you forget your password, use it on the sign-in page. Make a new one if you lost it or think someone saw it; the old one stops working.'
+          : 'Not set up. Without one, forgetting your password means losing every entry for good.'}
+      </p>
+      <Alert>{error}</Alert>
+      <PasswordField id="rc-password" label="Current password" value={password} onChange={setPassword} autoComplete="current-password" />
+      <button className={has ? undefined : 'primary'} disabled={busy}>
+        {busy ? 'Creating…' : has ? 'Replace recovery code' : 'Create recovery code'}
+      </button>
+    </form>
   );
 }
 

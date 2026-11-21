@@ -306,3 +306,18 @@ dialog.confirm p { margin: 0 0 1.1rem; }
 /* A draft restored after a reload */
 .draft-note { display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem 0.75rem; padding: 0.5rem 0.75rem; border-radius: 8px; background: var(--accent-soft); font-size: 0.88rem; }
 .draft-note span { flex: 1; min-width: 12rem; }
+
+/* Recovery code */
+dialog.recovery { width: min(480px, calc(100vw - 2rem)); }
+dialog.recovery h2 { font-size: 1.2rem; margin: 0 0 0.5rem; }
+.recovery-code {
+  display: block; margin: 1rem 0 0.75rem; padding: 0.8rem 1rem; border-radius: 8px;
+  background: var(--surface-2); border: 1px dashed var(--border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.05rem; letter-spacing: 0.05em;
+  text-align: center; overflow-wrap: anywhere; user-select: all;
+}
+.recovery-nudge {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem 1rem; margin-bottom: 1rem;
+  padding: 0.6rem 0.9rem; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 0.9rem;
+}
+.recovery-nudge span { flex: 1; min-width: 14rem; }

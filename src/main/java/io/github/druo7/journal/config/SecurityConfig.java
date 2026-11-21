@@ -28,7 +28,8 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http, TokenAuthenticationConverter converter) throws Exception {
         return http
                 .authorizeHttpRequests(a -> a
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/signup", "/api/v1/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/signup", "/api/v1/auth/login",
+                                "/api/v1/auth/recovery/start", "/api/v1/auth/recovery/complete").permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/health").permitAll()
                         // Only reachable when springdoc is enabled (local profile).
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()

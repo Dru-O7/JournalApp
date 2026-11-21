@@ -1,3 +1,4 @@
+import type { RecoveryKey } from './crypto';
 import type { Rating } from './mood';
 
 export interface Me {
@@ -10,6 +11,8 @@ export interface Me {
   wrappedKey: string;
   wrappedKeyIv: string;
   kdfVersion: number;
+  /** Whether a recovery code is set up for this account. */
+  hasRecovery: boolean;
 }
 
 export interface AuthResponse {
@@ -128,7 +131,20 @@ export const api = {
     email?: string;
     city?: string;
     weeklyReport: boolean;
+    recovery: RecoveryKey;
   }) => request<AuthResponse>('POST', '/auth/signup', body),
+  /** Forgotten password, step 1: proves the recovery code, returns the data key wrapped for it. */
+  recoveryStart: (username: string, recoveryAuthKey: string) =>
+    request<{ recoveryWrappedKey: string; recoveryWrappedKeyIv: string }>('POST', '/auth/recovery/start', { username, recoveryAuthKey }),
+  /** Step 2: new password (re-wrapped key) and a new recovery code; returns a session. */
+  recoveryComplete: (body: {
+    username: string;
+    recoveryAuthKey: string;
+    newAuthKey: string;
+    newWrappedKey: string;
+    newWrappedKeyIv: string;
+    newRecovery: RecoveryKey;
+  }) => request<AuthResponse>('POST', '/auth/recovery/complete', body),
   login: (username: string, authKey: string) => request<AuthResponse>('POST', '/auth/login', { username, authKey }),
 
   me: () => request<Me>('GET', '/me'),
@@ -140,6 +156,7 @@ export const api = {
     newWrappedKey: string;
     newWrappedKeyIv: string;
   }) => request<AuthResponse>('PUT', '/me/credentials', body),
+  setRecovery: (currentAuthKey: string, recovery: RecoveryKey) => request<Me>('PUT', '/me/recovery', { currentAuthKey, recovery }),
   logoutEverywhere: () => request<void>('POST', '/me/logout-everywhere'),
   deleteAccount: (authKey: string) => request<void>('DELETE', '/me', { authKey }),
   greeting: () => request<Greeting>('GET', '/me/greeting'),

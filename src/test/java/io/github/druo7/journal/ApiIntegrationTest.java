@@ -465,6 +465,75 @@ class ApiIntegrationTest extends IntegrationTest {
     // ---------- admin ----------
 
     @Nested
+    class Recovery {
+        static String recoveryJson(char c, String wrapped) {
+            return "{\"authKey\":\"%s\",\"wrappedKey\":\"%s\",\"wrappedKeyIv\":\"%s\"}".formatted(hexKey(c), wrapped, IV);
+        }
+
+        ResultActions start(String username, String recoveryAuthKey) throws Exception {
+            return mvc.perform(post("/api/v1/auth/recovery/start").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"username\":\"%s\",\"recoveryAuthKey\":\"%s\"}".formatted(username, recoveryAuthKey)));
+        }
+
+        ResultActions complete(String username, String recoveryAuthKey, char newAuth, String newRecovery) throws Exception {
+            return mvc.perform(post("/api/v1/auth/recovery/complete").contentType(MediaType.APPLICATION_JSON).content(
+                    "{\"username\":\"%s\",\"recoveryAuthKey\":\"%s\",\"newAuthKey\":\"%s\",\"newWrappedKey\":\"bmV3d3JhcA==\",\"newWrappedKeyIv\":\"%s\",\"newRecovery\":%s}"
+                            .formatted(username, recoveryAuthKey, hexKey(newAuth), IV, newRecovery)));
+        }
+
+        @Test
+        void resetPasswordWithRecoveryCodeRotatesCodeAndRevokesSessions() throws Exception {
+            Session s = signup(uniqueName("rita"), "\"recovery\":" + recoveryJson('5', "cmVjb3Zlcnk="));
+            mvc.perform(as(s, get("/api/v1/me"))).andExpect(jsonPath("$.hasRecovery").value(true));
+
+            start(s.username(), hexKey('5')).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.recoveryWrappedKey").value("cmVjb3Zlcnk="));
+            complete(s.username(), hexKey('5'), 'd', recoveryJson('6', "bmV3cmVjb3Zlcnk=")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.user.wrappedKey").value("bmV3d3JhcA=="))
+                    .andExpect(jsonPath("$.token").isNotEmpty());
+
+            mvc.perform(as(s, get("/api/v1/me"))).andExpect(status().isUnauthorized()); // old session revoked
+            login(s.username(), s.authKey()).andExpect(status().isUnauthorized());     // old password gone
+            login(s.username(), hexKey('d')).andExpect(status().isOk());
+            start(s.username(), hexKey('5')).andExpect(status().isUnauthorized());     // used code retired
+            start(s.username(), hexKey('6')).andExpect(jsonPath("$.recoveryWrappedKey").value("bmV3cmVjb3Zlcnk="));
+        }
+
+        @Test
+        void wrongCodeUnknownUserAndNoCodeAllGetTheSame401() throws Exception {
+            Session withCode = signup(uniqueName("ravi"), "\"recovery\":" + recoveryJson('5', "cmVjb3Zlcnk="));
+            Session without = signup("ruth");
+            mvc.perform(as(without, get("/api/v1/me"))).andExpect(jsonPath("$.hasRecovery").value(false));
+
+            for (ResultActions r : List.of(start(withCode.username(), hexKey('7')), start("nobody_here", hexKey('5')),
+                    start(without.username(), hexKey('5')), complete(withCode.username(), hexKey('7'), 'd', recoveryJson('6', "eA==")))) {
+                r.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.detail").value("Incorrect username or recovery code"));
+            }
+            login(withCode.username(), withCode.authKey()).andExpect(status().isOk()); // nothing changed
+        }
+
+        @Test
+        void repeatedWrongCodesAreRateLimited() throws Exception {
+            Session s = signup(uniqueName("rory"), "\"recovery\":" + recoveryJson('5', "cmVjb3Zlcnk="));
+            for (int i = 0; i < 5; i++) {
+                start(s.username(), hexKey('7')).andExpect(status().isUnauthorized());
+            }
+            start(s.username(), hexKey('5')).andExpect(status().isTooManyRequests());
+        }
+
+        @Test
+        void settingUpACodeNeedsThePassword() throws Exception {
+            Session s = signup("rosa");
+            String tmpl = "{\"currentAuthKey\":\"%s\",\"recovery\":%s}";
+            mvc.perform(as(s, put("/api/v1/me/recovery")).content(tmpl.formatted(hexKey('9'), recoveryJson('5', "eA=="))))
+                    .andExpect(status().isForbidden());
+            mvc.perform(as(s, put("/api/v1/me/recovery")).content(tmpl.formatted(s.authKey(), recoveryJson('5', "eA=="))))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.hasRecovery").value(true));
+            start(s.username(), hexKey('5')).andExpect(status().isOk());
+        }
+    }
+
+    @Nested
     class Admin {
         @Test
         void regularUsersCannotUseAdminEndpoints() throws Exception {

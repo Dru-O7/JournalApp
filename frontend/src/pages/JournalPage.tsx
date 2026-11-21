@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { useBlocker } from 'react-router-dom';
+import { Link, useBlocker } from 'react-router-dom';
 import { api, ApiError, type EntryRecord, type Greeting } from '../api';
 import { decryptEntry, encryptEntry, type EntryPlaintext } from '../crypto';
 import { FEELING_GROUPS, FEELINGS, RATINGS, ratingLabel, type Rating } from '../mood';
@@ -149,6 +149,14 @@ export function JournalPage() {
   return (
     <>
       <GreetingBanner />
+      {me && !me.hasRecovery && (
+        <div className="recovery-nudge" role="note">
+          <span>
+            <strong>No recovery code yet.</strong> If you forget your password, your entries can't be recovered.
+          </span>
+          <Link to="/settings#recovery">Set one up</Link>
+        </div>
+      )}
       <div className={selected ? 'editing-mobile-hide' : undefined}>
         <ActivityHeatmap refreshKey={activityKey} />
       </div>

@@ -57,6 +57,9 @@ public class UserService {
         user.setEmailEnc(cipher.encrypt(email, EMAIL_FIELD));
         user.setCityEnc(cipher.encrypt(blankToNull(req.city()), CITY_FIELD));
         user.setWeeklyReport(req.wantsWeeklyReport());
+        if (req.recovery() != null) {
+            setRecovery(user, req.recovery());
+        }
         users.saveAndFlush(user);
         return authResponse(user);
     }
@@ -138,6 +141,56 @@ public class UserService {
         return authResponse(user);
     }
 
+    /** Sets up or replaces the recovery code. Needs the password, so a stolen token cannot plant its own code. */
+    @Transactional
+    public MeResponse setRecovery(UUID userId, SetRecoveryRequest req, String clientIp) {
+        User user = load(userId);
+        verifyReauth(user, req.currentAuthKey(), clientIp);
+        setRecovery(user, req.recovery());
+        return toMe(user);
+    }
+
+    @Transactional(readOnly = true)
+    public RecoveryStartResponse startRecovery(RecoveryStartRequest req, String clientIp) {
+        User user = verifyRecovery(req.username(), req.recoveryAuthKey(), clientIp);
+        return new RecoveryStartResponse(user.getRecoveryWrappedKey(), user.getRecoveryWrappedKeyIv());
+    }
+
+    /**
+     * Resets the password with a recovery code. The browser re-wraps the same data key under the new
+     * password, so every entry stays readable. The used code is replaced and all sessions are revoked.
+     */
+    @Transactional
+    public AuthResponse completeRecovery(RecoveryCompleteRequest req, String clientIp) {
+        User user = verifyRecovery(req.username(), req.recoveryAuthKey(), clientIp);
+        user.setAuthHash(passwordEncoder.encode(req.newAuthKey()));
+        user.setWrappedKey(req.newWrappedKey());
+        user.setWrappedKeyIv(req.newWrappedKeyIv());
+        setRecovery(user, req.newRecovery());
+        user.bumpTokenVersion();
+        users.saveAndFlush(user);
+        rateLimiter.recordSuccess(req.username());
+        return authResponse(user);
+    }
+
+    /** Same rate limit and same answer as login, whether the user is unknown, has no code, or the code is wrong. */
+    private User verifyRecovery(String username, String recoveryAuthKey, String clientIp) {
+        if (rateLimiter.isBlocked(username, clientIp)) {
+            throw ApiException.tooManyRequests("Too many failed attempts. Try again later.");
+        }
+        User user = users.findByUsernameCaseInsensitive(username).filter(User::hasRecovery).orElse(null);
+        boolean ok = passwordEncoder.matches(recoveryAuthKey, user == null ? dummyHash : user.getRecoveryAuthHash());
+        if (user == null || !ok) {
+            rateLimiter.recordFailure(username, clientIp);
+            throw ApiException.unauthorized("Incorrect username or recovery code");
+        }
+        return user;
+    }
+
+    private void setRecovery(User user, RecoveryKey r) {
+        user.setRecovery(passwordEncoder.encode(r.authKey()), r.wrappedKey(), r.wrappedKeyIv());
+    }
+
     @Transactional
     public void logoutEverywhere(UUID userId) {
         load(userId).bumpTokenVersion();
@@ -180,7 +233,7 @@ public class UserService {
     MeResponse toMe(User u) {
         return new MeResponse(u.getId(), u.getUsername(), roleNames(u.getRoles()),
                 cipher.decrypt(u.getEmailEnc(), EMAIL_FIELD), cipher.decrypt(u.getCityEnc(), CITY_FIELD),
-                u.isWeeklyReport(), u.getWrappedKey(), u.getWrappedKeyIv(), u.getKdfVersion());
+                u.isWeeklyReport(), u.getWrappedKey(), u.getWrappedKeyIv(), u.getKdfVersion(), u.hasRecovery());
     }
 
     private static AdminUserView adminView(User u) {

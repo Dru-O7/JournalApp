@@ -1,5 +1,7 @@
 package io.github.druo7.journal.dto;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -30,10 +32,49 @@ public final class AuthDtos {
             @NotBlank @Size(min = 16, max = 24) @Pattern(regexp = BASE64_REGEX) String wrappedKeyIv,
             @Email @Size(max = 254) String email,
             @Size(max = 100) String city,
-            Boolean weeklyReport) {
+            Boolean weeklyReport,
+            @Valid RecoveryKey recovery) {
         public boolean wantsWeeklyReport() {
             return Boolean.TRUE.equals(weeklyReport);
         }
+    }
+
+    /**
+     * What the server keeps for a recovery code: the auth key derived from it (stored as bcrypt) and the
+     * data key wrapped with the key-encryption key derived from it. The code itself never leaves the browser.
+     */
+    public record RecoveryKey(
+            @NotBlank @Pattern(regexp = AUTH_KEY_REGEX, message = "must be 64 lowercase hex characters") String authKey,
+            @NotBlank @Size(max = 200) @Pattern(regexp = BASE64_REGEX) String wrappedKey,
+            @NotBlank @Size(min = 16, max = 24) @Pattern(regexp = BASE64_REGEX) String wrappedKeyIv) {
+    }
+
+    /** Set up or replace the recovery code; needs the current password. */
+    public record SetRecoveryRequest(
+            @NotBlank @Pattern(regexp = AUTH_KEY_REGEX) String currentAuthKey,
+            @NotNull @Valid RecoveryKey recovery) {
+    }
+
+    /** Step 1 of a password reset: prove the recovery code, receive the data key wrapped for it. */
+    public record RecoveryStartRequest(
+            @NotBlank @Size(max = 32) String username,
+            @NotBlank @Pattern(regexp = AUTH_KEY_REGEX) String recoveryAuthKey) {
+    }
+
+    public record RecoveryStartResponse(String recoveryWrappedKey, String recoveryWrappedKeyIv) {
+    }
+
+    /**
+     * Step 2: prove the code again and replace the password-derived credentials. A new recovery code is
+     * required, so each code works only once.
+     */
+    public record RecoveryCompleteRequest(
+            @NotBlank @Size(max = 32) String username,
+            @NotBlank @Pattern(regexp = AUTH_KEY_REGEX) String recoveryAuthKey,
+            @NotBlank @Pattern(regexp = AUTH_KEY_REGEX) String newAuthKey,
+            @NotBlank @Size(max = 200) @Pattern(regexp = BASE64_REGEX) String newWrappedKey,
+            @NotBlank @Size(min = 16, max = 24) @Pattern(regexp = BASE64_REGEX) String newWrappedKeyIv,
+            @NotNull @Valid RecoveryKey newRecovery) {
     }
 
     public record LoginRequest(
@@ -68,7 +109,8 @@ public final class AuthDtos {
             boolean weeklyReport,
             String wrappedKey,
             String wrappedKeyIv,
-            int kdfVersion) {
+            int kdfVersion,
+            boolean hasRecovery) {
     }
 
     public record AuthResponse(String token, Instant expiresAt, MeResponse user) {

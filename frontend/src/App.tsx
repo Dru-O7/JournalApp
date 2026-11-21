@@ -1,6 +1,6 @@
 import { Navigate, NavLink, Route, Routes, Link } from 'react-router-dom';
 import { useSession } from './session';
-import { LoginPage, SignupPage } from './pages/AuthPages';
+import { LoginPage, RecoverPage, SignupPage } from './pages/AuthPages';
 import { UnlockPage } from './pages/UnlockPage';
 import { JournalPage } from './pages/JournalPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -8,6 +8,7 @@ import { AdminPage } from './pages/AdminPage';
 import { LockIcon } from './components/ui';
 import { ConfirmDialogHost } from './components/ConfirmDialog';
 import { ReauthDialog } from './components/ReauthDialog';
+import { RecoveryCodeDialog } from './components/RecoveryCodeDialog';
 import { confirmDiscard } from './unsaved';
 
 export default function App() {
@@ -19,6 +20,7 @@ export default function App() {
     return (
       <Routes>
         <Route path="/signup" element={<SignupPage />} />
+        <Route path="/recover" element={<RecoverPage />} />
         <Route path="*" element={<LoginPage />} />
       </Routes>
     );
@@ -53,6 +55,7 @@ export default function App() {
         </Routes>
       </main>
       <ConfirmDialogHost />
+      <RecoveryCodeDialog />
       {expired && <ReauthDialog />}
     </>
   );
