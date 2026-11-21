@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildGrid, localIso, summarize, summarizeMood } from './activity';
+import { buildGrid, currentStreak, currentWeek, localIso, summarize, summarizeMood } from './activity';
 import type { Rating } from './mood';
 
 const today = new Date(2026, 10, 18, 15); // Wed 18 Nov 2026, 15:00 local
@@ -52,5 +52,13 @@ describe('activity heatmap', () => {
     expect(g.weeks[52][1].rating).toBeNull(); // written, not rated
     expect(summarizeMood(g)).toEqual({ ratedDays: 2, average: 3.5 });
     expect(summarizeMood(buildGrid(new Set(), today))).toEqual({ ratedDays: 0, average: null });
+  });
+
+  it('lists the current week Monday first and counts the streak back from today or yesterday', () => {
+    expect(currentWeek(today)).toEqual(['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20', '2026-11-21', '2026-11-22']);
+    expect(currentWeek(new Date(2026, 10, 22, 9))[0]).toBe('2026-11-16'); // Sunday belongs to the week that started Monday
+    expect(currentStreak(new Set(['2026-11-16', '2026-11-17', '2026-11-18']), today)).toBe(3);
+    expect(currentStreak(new Set(['2026-11-16', '2026-11-17']), today)).toBe(2); // today not written yet
+    expect(currentStreak(new Set(['2026-11-16']), today)).toBe(0);
   });
 });

@@ -7,6 +7,7 @@ import { RATINGS } from '../mood';
 import { localIso } from '../activity';
 import { Alert, errorMessage, usePageTitle } from '../components/ui';
 import { FeelingBars, MoodLineChart, MoodTable, RatingColumns, WeekdayDots } from '../components/Charts';
+import { ActivityHeatmap } from '../components/ActivityHeatmap';
 
 const RANGES = [
   { days: 30, label: '30 days' },
@@ -106,6 +107,7 @@ export function InsightsPage() {
               </div>
             </>
           )}
+          <ActivityHeatmap refreshKey={0} />
           {data.feelings.length > 0 && (
             <section className="card chart-card">
               <h2>Feelings</h2>

@@ -1,8 +1,10 @@
-import { Navigate, NavLink, Route, Routes, Link } from 'react-router-dom';
+import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
 import { useSession } from './session';
 import { LoginPage, RecoverPage, SignupPage } from './pages/AuthPages';
 import { UnlockPage } from './pages/UnlockPage';
 import { JournalPage } from './pages/JournalPage';
+import { TodayPage } from './pages/TodayPage';
+import { BookIcon, ChartIcon, ExitIcon, GearIcon, PenIcon, ShieldIcon } from './components/Icons';
 import { SettingsPage } from './pages/SettingsPage';
 import { InsightsPage } from './pages/InsightsPage';
 import { AdminPage } from './pages/AdminPage';
@@ -31,26 +33,42 @@ export default function App() {
 
   const isAdmin = me?.roles.includes('ADMIN') ?? false;
   return (
-    <>
-      <header className="topbar">
-        <Link to="/" className="brand">
-          <LockIcon /> Journal
-        </Link>
-        <nav className="nav" aria-label="Main">
-          <NavLink to="/" end>
-            Entries
+    <div className="shell">
+      <nav className="rail" aria-label="Main">
+        <span className="rail-mark" aria-hidden>
+          <LockIcon />
+        </span>
+        <NavLink to="/" end>
+          <PenIcon />
+          Today
+        </NavLink>
+        <NavLink to="/journal">
+          <BookIcon />
+          Journal
+        </NavLink>
+        <NavLink to="/insights">
+          <ChartIcon />
+          Insights
+        </NavLink>
+        {isAdmin && (
+          <NavLink to="/admin">
+            <ShieldIcon />
+            Admin
           </NavLink>
-          <NavLink to="/insights">Insights</NavLink>
-          <NavLink to="/settings">Settings</NavLink>
-          {isAdmin && <NavLink to="/admin">Admin</NavLink>}
-          <button className="ghost" onClick={async () => (await confirmDiscard()) && logout()}>
-            Sign out
-          </button>
-        </nav>
-      </header>
+        )}
+        <NavLink to="/settings" className="rail-bottom">
+          <GearIcon />
+          Settings
+        </NavLink>
+        <button type="button" onClick={async () => (await confirmDiscard()) && logout()}>
+          <ExitIcon />
+          Sign out
+        </button>
+      </nav>
       <main className="main">
         <Routes>
-          <Route path="/" element={<JournalPage />} />
+          <Route path="/" element={<TodayPage />} />
+          <Route path="/journal" element={<JournalPage />} />
           <Route path="/insights" element={<InsightsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/admin" element={isAdmin ? <AdminPage /> : <Navigate to="/" replace />} />
@@ -60,6 +78,6 @@ export default function App() {
       <ConfirmDialogHost />
       <RecoveryCodeDialog />
       {expired && <ReauthDialog />}
-    </>
+    </div>
   );
 }

@@ -84,3 +84,21 @@ export function summarizeMood(grid: Grid): MoodSummary {
   const mean = ratings.reduce((a, b) => a + b, 0) / ratings.length;
   return { ratedDays: ratings.length, average: Math.round(mean * 10) / 10 };
 }
+
+/** The seven days of the week containing `today`, Monday first. */
+export function currentWeek(today: Date): string[] {
+  const offset = (today.getDay() + 6) % 7; // days since Monday
+  return Array.from({ length: 7 }, (_, i) => localIso(new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset + i, 12)));
+}
+
+/** Consecutive days written, ending today (or yesterday, while today is still open). */
+export function currentStreak(written: Set<string>, today: Date): number {
+  const day = (back: number) => localIso(new Date(today.getFullYear(), today.getMonth(), today.getDate() - back, 12));
+  let back = written.has(day(0)) ? 0 : 1;
+  let streak = 0;
+  while (written.has(day(back))) {
+    streak++;
+    back++;
+  }
+  return streak;
+}
