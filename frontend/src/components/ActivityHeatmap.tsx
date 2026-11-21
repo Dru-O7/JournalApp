@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { api } from '../api';
+import { loadEntries } from '../entries';
 import { buildGrid, localIso, summarize, summarizeMood, type Cell } from '../activity';
-import { decryptEntry } from '../crypto';
 import { RATINGS, type Rating } from '../mood';
 import { useSession } from '../session';
 
@@ -23,29 +23,11 @@ function savedView(): View {
   }
 }
 
-/**
- * Ratings live inside the encrypted entries, so the mood view fetches the last year's entries and
- * decrypts them here. Entries come newest first; stop once a page reaches back past `since`.
- */
+/** Ratings live inside the encrypted entries, so the mood view decrypts the last year's entries here. */
 async function loadRatings(dataKey: CryptoKey, since: string): Promise<Map<string, Rating>> {
   const ratings = new Map<string, Rating>();
-  for (let page = 0; ; page++) {
-    const res = await api.listEntries(page, 100);
-    await Promise.all(
-      res.items
-        .filter((e) => e.entryDate >= since)
-        .map(async (e) => {
-          try {
-            const plain = await decryptEntry(dataKey, e.id, e.ciphertext, e.iv);
-            if (plain.rating) ratings.set(e.entryDate, plain.rating);
-          } catch {
-            /* unreadable entries simply have no rating */
-          }
-        }),
-    );
-    const oldest = res.items.at(-1)?.entryDate;
-    if (page + 1 >= res.totalPages || !oldest || oldest < since) return ratings;
-  }
+  for (const e of await loadEntries(dataKey, since)) if (e.plain?.rating) ratings.set(e.entryDate, e.plain.rating);
+  return ratings;
 }
 
 /**

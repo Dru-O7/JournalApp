@@ -38,6 +38,7 @@ This README is the developer guide: what the app does, how it is put together, a
   were spread.
 - **No lost writing.** Unsaved changes are kept as an encrypted draft in the browser and restored after a
   reload. Leaving with unsaved changes asks first, in an in-app dialog.
+- **Export.** Download every entry as Markdown or JSON, decrypted in the browser (Settings).
 - **Accounts.** Change username or password (entries stay readable), log out of all devices, delete the
   account. Admins can list accounts and create other admins, but cannot read entries.
 
@@ -128,6 +129,8 @@ JournalApp/
         ├── crypto.ts               All client crypto (key derivation, wrapping, entry/draft encryption)
         ├── mood.ts                 Rating scale and feeling words
         ├── drafts.ts               Encrypted unsaved-draft storage
+        ├── entries.ts              Fetch + decrypt many entries (export, calendar, insights)
+        ├── export.ts               Markdown / JSON export formats
         ├── unsaved.ts              "Unsaved changes?" guard shared across the app
         ├── activity.ts             Pure heatmap helpers (grid, streak, mood average)
         ├── components/             ActivityHeatmap, ConfirmDialog, ReauthDialog, ui (shared bits)
@@ -285,6 +288,15 @@ Other protections:
   conflict prompt rather than being overwritten.
 - The browser's own leave-page prompt (the only thing browsers allow on reload or tab close) appears only if
   the latest change hasn't reached the draft yet.
+
+### Export
+- Settings → *Export your journal*. [entries.ts](frontend/src/entries.ts) `loadEntries` pages through
+  `/entries` (100 at a time) and decrypts each entry. [export.ts](frontend/src/export.ts) writes the file
+  (oldest day first) and the browser downloads it. The server is not involved beyond the usual list calls.
+- JSON format: `{ format: "journal-app-export", version: 1, exportedAt, username, entries: [{ date, title,
+  content, rating, feelings }] }`. Entries that fail to decrypt appear as `{ date, unreadable: true }`.
+- There is deliberately no import: the server never creates entries for past days. See the note in
+  [Common changes](#common-changes) before adding one.
 
 ### Greeting
 - `GET /me/greeting` combines the username, the weather for the user's city (default `New Delhi`) from
@@ -457,6 +469,9 @@ Further admins can be created from the Admin page.
   words, so renaming one hides it on old entries (unknown words are dropped when decrypting).
 - **Changing key derivation or the entry format:** bump `kdf_version` / `enc_version` and keep the old path
   working for existing data; users can only be migrated in the browser after they sign in.
+- **Import (not built):** creating past-dated entries breaks the "past days stay as written" rule. If it is
+  ever added, allow it only into an empty account, store entries already locked and flagged as imported, and
+  accept only the export's JSON format.
 - **Confirmation prompts:** use `confirmDialog({...})` from `components/ConfirmDialog`, not `window.confirm`.
 
 ---

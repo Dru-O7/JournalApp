@@ -2,6 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api } from '../api';
 import { deriveKeys, passwordProblem, unwrapDataKey } from '../crypto';
 import { useSession } from '../session';
+import { loadEntries } from '../entries';
+import { downloadFile, toJson, toMarkdown } from '../export';
+import { localIso } from '../activity';
 import { Alert, PasswordField, TextField, useAction, useFieldError, usePageTitle } from '../components/ui';
 
 export function SettingsPage() {
@@ -11,6 +14,7 @@ export function SettingsPage() {
       <h1>Settings</h1>
       <div className="grid-2" style={{ marginTop: '1rem' }}>
         <ProfileCard />
+        <ExportCard />
         <CredentialsCard />
         <SessionsCard />
         <DeleteCard />
@@ -63,6 +67,43 @@ function ProfileCard() {
         {busy ? 'Saving…' : 'Save profile'}
       </button>
     </form>
+  );
+}
+
+function ExportCard() {
+  const { me, dataKey } = useSession();
+  const [done, setDone] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
+
+  const exportAs = (format: 'md' | 'json') =>
+    run(async () => {
+      if (!me || !dataKey) return;
+      setDone(null);
+      const entries = await loadEntries(dataKey);
+      const now = new Date();
+      const name = `journal-${me.username}-${localIso(now)}.${format}`;
+      if (format === 'md') downloadFile(name, toMarkdown(entries, me.username, now), 'text/markdown;charset=utf-8');
+      else downloadFile(name, toJson(entries, me.username, now), 'application/json');
+      setDone(`Downloaded ${entries.length} ${entries.length === 1 ? 'entry' : 'entries'} as ${name}.`);
+    });
+
+  return (
+    <div className="card">
+      <h2>Export your journal</h2>
+      <p className="muted small">
+        Downloads every entry, decrypted on this device. <strong>The file is not encrypted</strong>, so keep it somewhere safe.
+      </p>
+      <Alert>{error}</Alert>
+      <Alert kind="ok">{done}</Alert>
+      <div className="row">
+        <button disabled={busy} onClick={() => exportAs('md')}>
+          {busy ? 'Decrypting…' : 'Download Markdown'}
+        </button>
+        <button disabled={busy} onClick={() => exportAs('json')}>
+          Download JSON
+        </button>
+      </div>
+    </div>
   );
 }
 
