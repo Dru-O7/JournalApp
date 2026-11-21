@@ -27,14 +27,14 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, UUID
     boolean existsByUserIdAndEntryDate(UUID userId, LocalDate entryDate);
 
     @Modifying
-    @Query("update JournalEntry e set e.reportSentimentEnc = null where e.userId = :userId and e.reportSentimentEnc is not null")
-    int clearReportSentiments(@Param("userId") UUID userId);
+    @Query("update JournalEntry e set e.reportRatingEnc = null where e.userId = :userId and e.reportRatingEnc is not null")
+    int clearReportRatings(@Param("userId") UUID userId);
 
     /** Days the user wrote on since {@code since}, oldest first, for the activity heatmap. Contents are not involved. */
     @Query("select e.entryDate from JournalEntry e where e.userId = :userId and e.entryDate >= :since order by e.entryDate")
     List<LocalDate> findEntryDatesSince(@Param("userId") UUID userId, @Param("since") LocalDate since);
 
-    @Query("select e.reportSentimentEnc from JournalEntry e "
-            + "where e.userId = :userId and e.createdAt >= :since and e.reportSentimentEnc is not null")
-    List<String> findReportSentimentsSince(@Param("userId") UUID userId, @Param("since") Instant since);
+    @Query("select e.reportRatingEnc from JournalEntry e "
+            + "where e.userId = :userId and e.createdAt >= :since and e.reportRatingEnc is not null")
+    List<String> findReportRatingsSince(@Param("userId") UUID userId, @Param("since") Instant since);
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildGrid, localIso, summarize } from './activity';
+import { buildGrid, localIso, summarize, summarizeMood } from './activity';
+import type { Rating } from './mood';
 
 const today = new Date(2026, 10, 18, 15); // Wed 18 Nov 2026, 15:00 local
 
@@ -42,5 +43,14 @@ describe('activity heatmap', () => {
     expect(summarize(buildGrid(days, today)).streak).toBe(4);
     days.delete('2026-11-17');
     expect(summarize(buildGrid(days, today)).streak).toBe(1);
+  });
+
+  it('attaches ratings to their days and averages only rated days', () => {
+    const g = buildGrid(new Set(['2026-11-17', '2026-11-18', '2026-11-16']), today, new Map<string, Rating>([['2026-11-17', 5], ['2026-11-18', 2]]));
+    expect(g.weeks[52][2].rating).toBe(5);
+    expect(g.weeks[52][3].rating).toBe(2);
+    expect(g.weeks[52][1].rating).toBeNull(); // written, not rated
+    expect(summarizeMood(g)).toEqual({ ratedDays: 2, average: 3.5 });
+    expect(summarizeMood(buildGrid(new Set(), today))).toEqual({ ratedDays: 0, average: null });
   });
 });

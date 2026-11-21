@@ -11,18 +11,18 @@
  * Consequence: if a user forgets their password, their entries cannot be recovered by anyone.
  */
 
+import { isRating, normaliseFeelings, type Rating } from './mood';
+
 export const KDF_ITERATIONS = 600_000;
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 const subtle = globalThis.crypto.subtle;
 
-export type Sentiment = 'HAPPY' | 'SAD' | 'ANGRY' | 'ANXIOUS';
-export const SENTIMENTS: Sentiment[] = ['HAPPY', 'SAD', 'ANGRY', 'ANXIOUS'];
-
 export interface EntryPlaintext {
   title: string;
   content: string;
-  sentiment: Sentiment | null;
+  rating: Rating | null;
+  feelings: string[];
 }
 
 export interface DerivedKeys {
@@ -118,7 +118,7 @@ export async function encryptEntry(dataKey: CryptoKey, entryId: string, entry: E
   const ct = await subtle.encrypt(
     { name: 'AES-GCM', iv, additionalData: entryAad(entryId) },
     dataKey,
-    enc.encode(JSON.stringify({ t: entry.title, c: entry.content, s: entry.sentiment })),
+    enc.encode(JSON.stringify({ t: entry.title, c: entry.content, r: entry.rating, f: entry.feelings })),
   );
   return { ciphertext: toBase64(ct), iv: toBase64(iv) };
 }
@@ -130,11 +130,12 @@ export async function decryptEntry(dataKey: CryptoKey, entryId: string, cipherte
     dataKey,
     fromBase64(ciphertext),
   );
-  const o = JSON.parse(dec.decode(pt)) as { t?: unknown; c?: unknown; s?: unknown };
+  const o = JSON.parse(dec.decode(pt)) as { t?: unknown; c?: unknown; r?: unknown; f?: unknown };
   return {
     title: typeof o.t === 'string' ? o.t : '',
     content: typeof o.c === 'string' ? o.c : '',
-    sentiment: SENTIMENTS.includes(o.s as Sentiment) ? (o.s as Sentiment) : null,
+    rating: isRating(o.r) ? o.r : null,
+    feelings: normaliseFeelings(o.f),
   };
 }
 

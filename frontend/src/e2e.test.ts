@@ -44,14 +44,14 @@ describe.skipIf(!BASE)('end-to-end against a running server', () => {
     const aliceKey = await unwrapDataKey(login.json.user, ak.kek);
 
     const entryId = crypto.randomUUID();
-    const sealed = await encryptEntry(aliceKey, entryId, { title: 'Private', content: SECRET_TEXT, sentiment: 'SAD' });
-    const created = await call('POST', '/entries', { id: entryId, timeZone: 'UTC', ...sealed, reportSentiment: 'SAD' }, aliceToken);
+    const sealed = await encryptEntry(aliceKey, entryId, { title: 'Private', content: SECRET_TEXT, rating: 2, feelings: ['Sad'] });
+    const created = await call('POST', '/entries', { id: entryId, timeZone: 'UTC', ...sealed, reportRating: 2 }, aliceToken);
     expect(created.status).toBe(201);
     expect(created.json.editable).toBe(true);
 
     // --- one entry per day, and entries can't be deleted
     const second = crypto.randomUUID();
-    const again = await call('POST', '/entries', { id: second, timeZone: 'UTC', ...(await encryptEntry(aliceKey, second, { title: 'x', content: 'y', sentiment: null })) }, aliceToken);
+    const again = await call('POST', '/entries', { id: second, timeZone: 'UTC', ...(await encryptEntry(aliceKey, second, { title: 'x', content: 'y', rating: null, feelings: [] })) }, aliceToken);
     expect(again.status).toBe(409);
     expect((await call('DELETE', `/entries/${entryId}`, undefined, aliceToken)).status).toBe(405);
 

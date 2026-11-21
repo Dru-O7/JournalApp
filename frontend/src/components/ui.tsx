@@ -160,11 +160,6 @@ export function PasswordField({
   );
 }
 
-const MOOD_LABEL: Record<string, string> = { HAPPY: '😊 Happy', SAD: '😔 Sad', ANGRY: '😠 Angry', ANXIOUS: '😟 Anxious' };
-export function moodLabel(m: string | null): string {
-  return m ? (MOOD_LABEL[m] ?? m) : '';
-}
-
 export function formatDate(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }

@@ -2,7 +2,6 @@ package io.github.druo7.journal.scheduler;
 
 import lombok.extern.slf4j.Slf4j;
 import io.github.druo7.journal.crypto.DataCipher;
-import io.github.druo7.journal.entity.Sentiment;
 import io.github.druo7.journal.entity.User;
 import io.github.druo7.journal.repository.JournalEntryRepository;
 import io.github.druo7.journal.repository.UserRepository;
@@ -17,10 +16,11 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.List;
+import java.util.Locale;
 
 /**
- * Weekly mood email for users who opted in. Only the mood (never journal text) is available to the
+ * Weekly mood email for users who opted in. Only the 1-5 day rating (never journal text or feelings) is available to the
  * server, and only for opted-in users. One user's failure never stops the others.
  */
 @Slf4j
@@ -69,34 +69,45 @@ public class WeeklyReportJob {
         if (to == null) {
             return false;
         }
-        List<Sentiment> moods = entries.findReportSentimentsSince(user.getId(), since).stream()
-                .map(s -> Sentiment.valueOf(cipher.decrypt(s, JournalEntryService.SENTIMENT_FIELD)))
+        List<Integer> ratings = entries.findReportRatingsSince(user.getId(), since).stream()
+                .map(r -> Integer.valueOf(cipher.decrypt(r, JournalEntryService.RATING_FIELD)))
+                .filter(r -> r >= 1 && r <= LABELS.size())
                 .toList();
-        Optional<Sentiment> top = mostFrequent(moods);
-        if (top.isEmpty()) {
+        if (ratings.isEmpty()) {
             return false;
         }
-        email.send(to, "Your weekly mood summary", body(user.getUsername(), top.get(), moods));
+        email.send(to, "Your weekly mood summary", body(user.getUsername(), ratings));
         return true;
     }
 
-    /** Most frequent mood; ties go to the earlier constant in {@link Sentiment} so the result is deterministic. */
-    static Optional<Sentiment> mostFrequent(List<Sentiment> moods) {
-        EnumMap<Sentiment, Integer> counts = new EnumMap<>(Sentiment.class);
-        moods.stream().filter(Objects::nonNull).forEach(m -> counts.merge(m, 1, Integer::sum));
-        return counts.entrySet().stream()
-                .max(Comparator.<Map.Entry<Sentiment, Integer>>comparingInt(Map.Entry::getValue)
-                        .thenComparing(Map.Entry::getKey, Comparator.reverseOrder()))
-                .map(Map.Entry::getKey);
+    /** Day ratings 1-5, as the app shows them. */
+    static final List<String> LABELS = List.of("awful", "bad", "okay", "good", "great");
+
+    static String label(int rating) {
+        return LABELS.get(rating - 1);
     }
 
-    private static String body(String username, Sentiment top, List<Sentiment> moods) {
+    /** Mean rating rounded to one decimal place. */
+    static double average(List<Integer> ratings) {
+        double mean = ratings.stream().mapToInt(Integer::intValue).average().orElseThrow();
+        return Math.round(mean * 10) / 10.0;
+    }
+
+    static String body(String username, List<Integer> ratings) {
+        double avg = average(ratings);
+        int days = ratings.size();
         StringBuilder sb = new StringBuilder()
                 .append("Hi ").append(username).append(",\n\n")
-                .append("Over the last 7 days your most frequent mood was ").append(top.name().toLowerCase(Locale.ROOT)).append(".\n\n");
-        EnumMap<Sentiment, Long> counts = new EnumMap<>(Sentiment.class);
-        moods.forEach(m -> counts.merge(m, 1L, Long::sum));
-        counts.forEach((k, v) -> sb.append("  ").append(k.name().toLowerCase(Locale.ROOT)).append(": ").append(v).append('\n'));
+                .append("You rated ").append(days).append(days == 1 ? " day" : " days").append(" in the last week. ")
+                .append(String.format(Locale.ROOT, "Your average was %.1f out of 5 (%s).", avg, label((int) Math.round(avg))))
+                .append("\n\n");
+        for (int r = LABELS.size(); r >= 1; r--) {
+            final int rating = r;
+            long n = ratings.stream().filter(x -> x == rating).count();
+            if (n > 0) {
+                sb.append("  ").append(label(r)).append(": ").append(n).append('\n');
+            }
+        }
         sb.append("\nYou can turn this email off in Settings.\n");
         return sb.toString();
     }

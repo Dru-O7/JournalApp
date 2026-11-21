@@ -1,10 +1,14 @@
 /** Pure helpers for the writing-activity heatmap (kept separate so they can be unit-tested). */
 
+import type { Rating } from './mood';
+
 export const WEEKS = 53;
 
 export interface Cell {
   date: string; // yyyy-MM-dd, local time
   written: boolean;
+  /** The day's mood rating, when known (decrypted in the browser for the mood view). */
+  rating: Rating | null;
   future: boolean;
 }
 
@@ -20,7 +24,7 @@ export function localIso(d: Date): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-export function buildGrid(written: Set<string>, today: Date, weeks = WEEKS): Grid {
+export function buildGrid(written: Set<string>, today: Date, ratings: Map<string, Rating> = new Map(), weeks = WEEKS): Grid {
   // Dates are built from y/m/d at noon so daylight-saving shifts never skip or repeat a day.
   const y = today.getFullYear();
   const m = today.getMonth();
@@ -35,7 +39,7 @@ export function buildGrid(written: Set<string>, today: Date, weeks = WEEKS): Gri
     const col: Cell[] = [];
     for (let d = 0; d < 7; d++) {
       const iso = localIso(new Date(y, m, firstDay + w * 7 + d, 12));
-      col.push({ date: iso, written: written.has(iso), future: iso > todayIso });
+      col.push({ date: iso, written: written.has(iso), rating: ratings.get(iso) ?? null, future: iso > todayIso });
     }
     const sunday = new Date(y, m, firstDay + w * 7, 12);
     if (sunday.getMonth() !== prevMonth) {
@@ -66,4 +70,17 @@ export function summarize(grid: Grid): Summary {
     i--;
   }
   return { daysWritten, streak };
+}
+
+export interface MoodSummary {
+  ratedDays: number;
+  /** Mean rating to one decimal place, or null if no day in the grid is rated. */
+  average: number | null;
+}
+
+export function summarizeMood(grid: Grid): MoodSummary {
+  const ratings = grid.weeks.flat().flatMap((c) => (c.future || c.rating === null ? [] : [c.rating]));
+  if (ratings.length === 0) return { ratedDays: 0, average: null };
+  const mean = ratings.reduce((a, b) => a + b, 0) / ratings.length;
+  return { ratedDays: ratings.length, average: Math.round(mean * 10) / 10 };
 }

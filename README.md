@@ -21,10 +21,10 @@ The server enforces these rules, not just the UI:
 
 | Data | Who can read it | How |
 |---|---|---|
-| Entry title, text, mood | **Only the owner**, in their browser | AES-256-GCM with a per-user data key that the server never sees |
+| Entry title, text, day rating, feelings | **Only the owner**, in their browser | AES-256-GCM with a per-user data key that the server never sees |
 | Password | Nobody | Never sent to the server. The browser sends a derived *auth key*; the server stores `bcrypt(authKey)` |
 | Email, city | The running application (to send email / fetch weather) | AES-256-GCM at rest with a server key (`APP_DATA_KEY`). A database dump alone reveals nothing |
-| Mood for the weekly email | The running application, **only if the user opts in** | Server-key encrypted copy; deleted when the user opts out |
+| Day rating (1–5) for the weekly email | The running application, **only if the user opts in** | Server-key encrypted copy; deleted when the user opts out |
 | Username, roles, timestamps | Admins / operators | Plaintext (needed for login and administration) |
 
 Key hierarchy (see [frontend/src/crypto.ts](frontend/src/crypto.ts)):

@@ -36,7 +36,7 @@ function ProfileCard() {
     const turningOff = me?.weeklyReport && !weeklyReport;
     run(async () => {
       setMe(await api.updateProfile({ email, city, weeklyReport }));
-      setOk(turningOff ? 'Saved. Moods previously shared for the weekly email were deleted.' : 'Saved.');
+      setOk(turningOff ? 'Saved. Ratings previously shared for the weekly email were deleted.' : 'Saved.');
     });
   };
 
@@ -54,7 +54,7 @@ function ProfileCard() {
           <span>
             Weekly mood email
             <span className="hint" style={{ display: 'block' }}>
-              Shares only the mood you pick per entry, never your writing. Turning this off deletes those moods from the server.
+              Shares only the 1–5 rating you give each day, never your writing or feelings. Turning this off deletes those ratings from the server.
             </span>
           </span>
         </label>

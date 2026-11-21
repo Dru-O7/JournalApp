@@ -46,7 +46,7 @@ describe('data key wrapping', () => {
     const oldKeys = await deriveKeys('alice', 'old password 123', IT);
     const wrappedOld = await wrapDataKey(dek, oldKeys.kek);
     const live = await unwrapDataKey(wrappedOld, oldKeys.kek);
-    const entry = await encryptEntry(live, 'e1', { title: 'T', content: 'C', sentiment: 'HAPPY' });
+    const entry = await encryptEntry(live, 'e1', { title: 'T', content: 'C', rating: 4, feelings: ['Proud'] });
 
     // password change: unwrap (extractable) with old KEK, wrap with new KEK
     const extractable = await unwrapDataKey(wrappedOld, oldKeys.kek, true);
@@ -57,7 +57,8 @@ describe('data key wrapping', () => {
     expect(await decryptEntry(liveNew, 'e1', entry.ciphertext, entry.iv)).toEqual({
       title: 'T',
       content: 'C',
-      sentiment: 'HAPPY',
+      rating: 4,
+      feelings: ['Proud'],
     });
   });
 });
@@ -65,7 +66,7 @@ describe('data key wrapping', () => {
 describe('entry encryption', () => {
   it('round-trips, hides the plaintext, and uses a fresh IV each time', async () => {
     const dek = await generateDataKey();
-    const plain = { title: 'Dear diary', content: 'A secret thought 🌙', sentiment: 'ANXIOUS' as const };
+    const plain = { title: 'Dear diary', content: 'A secret thought 🌙', rating: 2 as const, feelings: ['Anxious', 'Tired'] };
     const a = await encryptEntry(dek, 'id-1', plain);
     const b = await encryptEntry(dek, 'id-1', plain);
     expect(a.ciphertext).not.toContain('secret');
@@ -74,15 +75,28 @@ describe('entry encryption', () => {
     expect(await decryptEntry(dek, 'id-1', a.ciphertext, a.iv)).toEqual(plain);
   });
 
+  it('ignores unknown feelings, invalid ratings and the old sentiment field', async () => {
+    const dek = await generateDataKey();
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const raw = JSON.stringify({ t: 't', c: 'c', s: 'HAPPY', r: 7, f: ['Tired', 'Made-up', 'Proud', 'Tired'] });
+    const ct = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode('journal-app/entry/v1/id-1') },
+      dek,
+      new TextEncoder().encode(raw),
+    );
+    const b64 = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b)));
+    expect(await decryptEntry(dek, 'id-1', b64(ct), b64(iv))).toEqual({ title: 't', content: 'c', rating: null, feelings: ['Proud', 'Tired'] });
+  });
+
   it('rejects ciphertext moved to another entry id (server cannot swap entries)', async () => {
     const dek = await generateDataKey();
-    const a = await encryptEntry(dek, 'id-1', { title: 't', content: 'c', sentiment: null });
+    const a = await encryptEntry(dek, 'id-1', { title: 't', content: 'c', rating: null, feelings: [] });
     await expect(decryptEntry(dek, 'id-2', a.ciphertext, a.iv)).rejects.toThrow();
   });
 
   it('rejects tampered ciphertext', async () => {
     const dek = await generateDataKey();
-    const a = await encryptEntry(dek, 'id-1', { title: 't', content: 'c', sentiment: null });
+    const a = await encryptEntry(dek, 'id-1', { title: 't', content: 'c', rating: null, feelings: [] });
     const bytes = Uint8Array.from(atob(a.ciphertext), (c) => c.charCodeAt(0));
     bytes[0] ^= 1;
     const tampered = btoa(String.fromCharCode(...bytes));
@@ -92,7 +106,7 @@ describe('entry encryption', () => {
   it("another user's key cannot decrypt", async () => {
     const mine = await generateDataKey();
     const theirs = await generateDataKey();
-    const a = await encryptEntry(mine, 'id-1', { title: 't', content: 'c', sentiment: null });
+    const a = await encryptEntry(mine, 'id-1', { title: 't', content: 'c', rating: null, feelings: [] });
     await expect(decryptEntry(theirs, 'id-1', a.ciphertext, a.iv)).rejects.toThrow();
   });
 });

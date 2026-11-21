@@ -118,7 +118,7 @@ export function SignupPage() {
               <span>
                 Send me a weekly mood summary by email.
                 <span className="hint" style={{ display: 'block' }}>
-                  To do this the server needs the mood you pick for each entry (never your writing). You can turn it off any time and those moods are deleted.
+                  To do this the server needs the 1–5 rating you give each day (never your writing or feelings). You can turn it off any time and those ratings are deleted.
                 </span>
               </span>
             </label>

@@ -4,7 +4,6 @@ import io.github.druo7.journal.crypto.DataCipher;
 import io.github.druo7.journal.dto.EntryDtos.*;
 import io.github.druo7.journal.dto.PageResponse;
 import io.github.druo7.journal.entity.JournalEntry;
-import io.github.druo7.journal.entity.Sentiment;
 import io.github.druo7.journal.entity.User;
 import io.github.druo7.journal.exception.ApiException;
 import io.github.druo7.journal.repository.JournalEntryRepository;
@@ -34,7 +33,7 @@ import java.util.UUID;
  */
 @Service
 public class JournalEntryService {
-    public static final String SENTIMENT_FIELD = "journal_entries.report_sentiment";
+    public static final String RATING_FIELD = "journal_entries.report_rating";
 
     /** How far back the activity heatmap reaches: 53 weeks plus a margin. */
     static final int ACTIVITY_DAYS = 380;
@@ -82,7 +81,7 @@ public class JournalEntryService {
         e.setLocksAt(today.plusDays(1).atStartOfDay(zone).toInstant());
         e.setCiphertext(req.ciphertext());
         e.setIv(req.iv());
-        e.setReportSentimentEnc(reportSentiment(userId, req.reportSentiment()));
+        e.setReportRatingEnc(reportRating(userId, req.reportRating()));
         // A concurrent create for the same day hits the unique constraint and is reported as 409.
         return EntryResponse.of(entries.saveAndFlush(e), Instant.now());
     }
@@ -99,7 +98,7 @@ public class JournalEntryService {
         }
         e.setCiphertext(req.ciphertext());
         e.setIv(req.iv());
-        e.setReportSentimentEnc(reportSentiment(userId, req.reportSentiment()));
+        e.setReportRatingEnc(reportRating(userId, req.reportRating()));
         return EntryResponse.of(entries.saveAndFlush(e), now);
     }
 
@@ -115,12 +114,12 @@ public class JournalEntryService {
         return ZoneId.of(timeZone);
     }
 
-    /** The mood is kept (server-encrypted) only for users who opted in to the weekly email. */
-    private String reportSentiment(UUID userId, Sentiment sentiment) {
-        if (sentiment == null) {
+    /** The day rating is kept (server-encrypted) only for users who opted in to the weekly email. */
+    private String reportRating(UUID userId, Integer rating) {
+        if (rating == null) {
             return null;
         }
         boolean optedIn = users.findById(userId).map(User::isWeeklyReport).orElse(false);
-        return optedIn ? cipher.encrypt(sentiment.name(), SENTIMENT_FIELD) : null;
+        return optedIn ? cipher.encrypt(rating.toString(), RATING_FIELD) : null;
     }
 }

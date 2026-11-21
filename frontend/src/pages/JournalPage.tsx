@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useBlocker } from 'react-router-dom';
 import { api, ApiError, type EntryRecord, type Greeting } from '../api';
-import { decryptEntry, encryptEntry, SENTIMENTS, type EntryPlaintext, type Sentiment } from '../crypto';
+import { decryptEntry, encryptEntry, type EntryPlaintext } from '../crypto';
+import { FEELING_GROUPS, FEELINGS, RATINGS, ratingLabel, type Rating } from '../mood';
 import { useSession } from '../session';
-import { Alert, errorMessage, LockIcon, moodLabel, useAction, usePageTitle } from '../components/ui';
+import { Alert, errorMessage, LockIcon, useAction, usePageTitle } from '../components/ui';
 import { ActivityHeatmap } from '../components/ActivityHeatmap';
 import { localIso } from '../activity';
-import { confirmDiscard, DISCARD_PROMPT, setUnsaved } from '../unsaved';
+import { confirmDiscard, setUnsaved } from '../unsaved';
 
 /**
  * A daily journal: one entry per day. Today's entry can be edited until midnight; every earlier
@@ -49,8 +50,8 @@ export function JournalPage() {
   const [activityKey, setActivityKey] = useState(0); // refetch the heatmap after writing
   // Where keyboard focus goes back to when the open entry is closed.
   const returnFocusTo = useRef<string | null>(null);
-  const open = (id: string | null) => {
-    if (id === selected || !confirmDiscard()) return;
+  const open = async (id: string | null) => {
+    if (id === selected || !(await confirmDiscard())) return;
     if (id === null) returnFocusTo.current = selected;
     setSelected(id);
     setEditorKey((k) => k + 1);
@@ -159,7 +160,7 @@ export function JournalPage() {
                   <span className="m">
                     {formatDay(e.entryDate)}
                     {!isEditable(e) && <LockIcon size={12} />}
-                    {e.plain?.sentiment && <span className="mood">{moodLabel(e.plain.sentiment)}</span>}
+                    {e.plain?.rating && <span className="mood">{ratingLabel(e.plain.rating)}</span>}
                   </span>
                 </button>
               </li>
@@ -244,7 +245,7 @@ function ReadOnlyEntry({ entry, onClose }: { entry: Entry; onClose: () => void }
           <h2 className="entry-title" tabIndex={-1} ref={headingRef}>
             {entry.plain.title || 'Untitled'}
           </h2>
-          {entry.plain.sentiment && <span className="mood">{moodLabel(entry.plain.sentiment)}</span>}
+          <MoodSummary plain={entry.plain} />
           <div className="entry-read">{entry.plain.content || <span className="muted">No text.</span>}</div>
           <p className="muted small" style={{ margin: 0 }}>
             This day has ended, so its entry is kept exactly as written.
@@ -252,6 +253,21 @@ function ReadOnlyEntry({ entry, onClose }: { entry: Entry; onClose: () => void }
         </>
       )}
     </article>
+  );
+}
+
+/** The day rating and feelings, if any, for read-only views. */
+function MoodSummary({ plain }: { plain: EntryPlaintext }) {
+  if (!plain.rating && plain.feelings.length === 0) return null;
+  return (
+    <div className="mood-summary">
+      {plain.rating && <span className="mood">{ratingLabel(plain.rating)}</span>}
+      {plain.feelings.map((f) => (
+        <span className="mood feeling" key={f}>
+          {f}
+        </span>
+      ))}
+    </div>
   );
 }
 
@@ -269,7 +285,10 @@ function Editor({
   const { dataKey, me } = useSession();
   const [title, setTitle] = useState(entry?.plain?.title ?? '');
   const [content, setContent] = useState(entry?.plain?.content ?? '');
-  const [sentiment, setSentiment] = useState<Sentiment | null>(entry?.plain?.sentiment ?? null);
+  const [rating, setRating] = useState<Rating | null>(entry?.plain?.rating ?? null);
+  const [feelings, setFeelings] = useState<string[]>(entry?.plain?.feelings ?? []);
+  // Feelings stay folded away unless the entry already has some.
+  const [feelingsOpen, setFeelingsOpen] = useState(feelings.length > 0);
   const [saved, setSaved] = useState(false);
   const { busy, error, setError, run } = useAction();
   const titleRef = useRef<HTMLInputElement>(null);
@@ -287,8 +306,9 @@ function Editor({
   }, []);
 
   const dirty =
-    entry === null ? title !== '' || content !== '' || sentiment !== null
-      : title !== (entry.plain?.title ?? '') || content !== (entry.plain?.content ?? '') || sentiment !== (entry.plain?.sentiment ?? null);
+    entry === null ? title !== '' || content !== '' || rating !== null || feelings.length > 0
+      : title !== (entry.plain?.title ?? '') || content !== (entry.plain?.content ?? '') || rating !== (entry.plain?.rating ?? null)
+        || feelings.join() !== (entry.plain?.feelings ?? []).join();
 
   // Guard unsaved writing against in-app navigation (incl. Back), tab close/reload, and day switches.
   useEffect(() => {
@@ -300,10 +320,16 @@ function Editor({
   }, [dirty]);
   useEffect(() => () => setUnsaved(false), []);
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
+  // Ask once per blocked navigation, even if the blocker re-renders while the dialog is open.
+  const asking = useRef(false);
   useEffect(() => {
-    if (blocker.state !== 'blocked') return;
-    if (window.confirm(DISCARD_PROMPT)) blocker.proceed();
-    else blocker.reset();
+    if (blocker.state !== 'blocked' || asking.current) return;
+    asking.current = true;
+    confirmDiscard().then((ok) => {
+      asking.current = false;
+      if (ok) blocker.proceed();
+      else blocker.reset();
+    });
   }, [blocker]);
 
   // Set when saving hit a 409: today's entry was written or changed elsewhere (another tab or device).
@@ -328,17 +354,17 @@ function Editor({
   const persist = (target?: { id: string; version: number }) =>
     run(async () => {
       const id = target?.id ?? entry?.id ?? crypto.randomUUID();
-      const plain = { title: title.trim(), content, sentiment };
+      const plain = { title: title.trim(), content, rating, feelings };
       // The entry id is bound into the ciphertext, so encrypt for the record actually being written.
       const { ciphertext, iv } = await encryptEntry(dataKey!, id, plain);
-      // The mood is only shared with the server if the user opted in to the weekly email.
-      const reportSentiment = me?.weeklyReport ? sentiment : null;
+      // Only the day rating is shared with the server, and only if the user opted in to the weekly email.
+      const reportRating = me?.weeklyReport ? rating : null;
       const version = target?.version ?? entry?.version;
       try {
         const rec =
           version !== undefined
-            ? await api.updateEntry(id, { ciphertext, iv, reportSentiment, version })
-            : await api.createEntry({ id, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', ciphertext, iv, reportSentiment });
+            ? await api.updateEntry(id, { ciphertext, iv, reportRating, version })
+            : await api.createEntry({ id, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', ciphertext, iv, reportRating });
         setConflict(null);
         onSaved(toEntry(rec, plain));
         setSaved(true);
@@ -370,7 +396,8 @@ function Editor({
     if (!conflict) return;
     setTitle(conflict.plain?.title ?? '');
     setContent(conflict.plain?.content ?? '');
-    setSentiment(conflict.plain?.sentiment ?? null);
+    setRating(conflict.plain?.rating ?? null);
+    setFeelings(conflict.plain?.feelings ?? []);
     onSaved(conflict); // becomes the editor's baseline, so the form is no longer dirty
     setConflict(null);
     setError(null);
@@ -397,7 +424,7 @@ function Editor({
             {conflict.plain ? (
               <>
                 <strong>{conflict.plain.title || 'Untitled'}</strong>
-                {conflict.plain.sentiment && <span className="mood">{moodLabel(conflict.plain.sentiment)}</span>}
+                <MoodSummary plain={conflict.plain} />
                 <div className="entry-read">{conflict.plain.content || <span className="muted">No text.</span>}</div>
               </>
             ) : (
@@ -439,25 +466,64 @@ function Editor({
           setSaved(false);
         }}
       />
-      <div>
-        <div className="small muted" style={{ marginBottom: '0.4rem' }}>
-          Mood{me?.weeklyReport ? ' (included in your weekly email)' : ''}
-        </div>
-        <div className="moods" role="group" aria-label="Mood">
-          {SENTIMENTS.map((s) => (
-            <button
-              type="button"
-              key={s}
-              aria-pressed={sentiment === s}
-              onClick={() => {
-                setSentiment(sentiment === s ? null : s);
-                setSaved(false);
-              }}
-            >
-              {moodLabel(s)}
-            </button>
-          ))}
-        </div>
+      <div className="mood-panel">
+        <fieldset className="mood-picker">
+          <legend>
+            How was your day?
+            {me?.weeklyReport && <span className="muted"> · goes in your weekly email</span>}
+          </legend>
+          <div className="rating" role="group" aria-label="Day rating">
+            {RATINGS.map(({ value, emoji, label }) => (
+              <button
+                type="button"
+                key={value}
+                aria-pressed={rating === value}
+                onClick={() => {
+                  setRating(rating === value ? null : value);
+                  setSaved(false);
+                }}
+              >
+                <span className="rating-emoji" aria-hidden>
+                  {emoji}
+                </span>
+                {label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <details className="feelings" open={feelingsOpen} onToggle={(e) => setFeelingsOpen(e.currentTarget.open)}>
+          <summary>
+            Feelings
+            {feelings.length > 0 ? <span className="feelings-picked">{feelings.join(', ')}</span> : <span className="muted"> · optional, only you see these</span>}
+          </summary>
+          <div className="feeling-groups">
+            {FEELING_GROUPS.map((g) => (
+              <div role="group" aria-labelledby={`fg-${g.label}`} key={g.label}>
+                <span className="feeling-group-label" id={`fg-${g.label}`}>
+                  {g.label}
+                </span>
+                <div className="chips">
+                  {g.feelings.map((f) => {
+                    const on = feelings.includes(f);
+                    return (
+                      <button
+                        type="button"
+                        key={f}
+                        aria-pressed={on}
+                        onClick={() => {
+                          setFeelings(FEELINGS.filter((x) => (x === f ? !on : feelings.includes(x))));
+                          setSaved(false);
+                        }}
+                      >
+                        {f}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </details>
       </div>
       <div className="row">
         <button className="primary" disabled={busy || !dirty}>

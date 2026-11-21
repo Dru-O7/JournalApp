@@ -107,8 +107,8 @@ public class UserService {
         }
         if (req.weeklyReport() != null) {
             if (!req.weeklyReport() && user.isWeeklyReport()) {
-                // Opting out deletes the server-readable mood copies, not just future ones.
-                entries.clearReportSentiments(userId);
+                // Opting out deletes the server-readable day-rating copies, not just future ones.
+                entries.clearReportRatings(userId);
             }
             user.setWeeklyReport(req.weeklyReport());
         }

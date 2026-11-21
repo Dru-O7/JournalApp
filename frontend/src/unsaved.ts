@@ -1,3 +1,5 @@
+import { confirmDialog } from './components/ConfirmDialog';
+
 /**
  * Tracks whether the entry editor holds unsaved writing, so anything that would throw it away
  * (opening another day, closing the editor, signing out, leaving the page) can ask first.
@@ -12,13 +14,16 @@ export function hasUnsaved(): boolean {
   return unsaved;
 }
 
-export const DISCARD_PROMPT = "You have unsaved changes to today's entry. Discard them?";
-
-/** True when it is fine to continue: nothing unsaved, or the user agreed to discard it. */
-export function confirmDiscard(): boolean {
-  if (!unsaved || window.confirm(DISCARD_PROMPT)) {
-    unsaved = false;
-    return true;
-  }
-  return false;
+/** Resolves true when it is fine to continue: nothing unsaved, or the user agreed to discard it. */
+export async function confirmDiscard(): Promise<boolean> {
+  if (!unsaved) return true;
+  const ok = await confirmDialog({
+    title: 'Discard your changes?',
+    message: "Your changes to today's entry haven't been saved.",
+    confirmLabel: 'Discard',
+    cancelLabel: 'Keep editing',
+    danger: true,
+  });
+  if (ok) unsaved = false;
+  return ok;
 }

@@ -66,13 +66,13 @@ class ApiIntegrationTest extends IntegrationTest {
      * Creates today's entry. The journal allows one entry per day, so the user's existing entries are
      * first moved one day into the past (dates, timestamps and lock time alike).
      */
-    String createEntry(Session s, String sentimentJson) throws Exception {
+    String createEntry(Session s, String extraJson) throws Exception {
         jdbc.update("UPDATE journal_entries SET entry_date = entry_date - 1, created_at = created_at - interval '1 day', "
                 + "locks_at = locks_at - interval '1 day' WHERE user_id = ?::uuid", s.id());
         String id = UUID.randomUUID().toString();
         String body = """
                 {"id":"%s","timeZone":"UTC","ciphertext":"Y2lwaGVydGV4dA==","iv":"%s"%s}
-                """.formatted(id, IV, sentimentJson == null ? "" : "," + sentimentJson);
+                """.formatted(id, IV, extraJson == null ? "" : "," + extraJson);
         mvc.perform(as(s, post("/api/v1/entries")).content(body)).andExpect(status().isCreated());
         return id;
     }
@@ -341,14 +341,15 @@ class ApiIntegrationTest extends IntegrationTest {
     @Nested
     class DataAtRest {
         @Test
-        void databaseHoldsNoReadableAccountDataOrMood() throws Exception {
+        void databaseHoldsNoReadableAccountDataOrRating() throws Exception {
             Session s = signup(uniqueName("kim"), "\"email\":\"kim.secret@example.com\",\"city\":\"Reykjavik\",\"weeklyReport\":true");
-            createEntry(s, "\"reportSentiment\":\"ANXIOUS\"");
+            createEntry(s, "\"reportRating\":2");
 
             String userRow = jdbc.queryForObject("SELECT row_to_json(u)::text FROM users u WHERE id = ?::uuid", String.class, s.id());
             assertThat(userRow).doesNotContain("kim.secret").doesNotContain("Reykjavik").doesNotContain(s.authKey());
             String entryRow = jdbc.queryForObject("SELECT row_to_json(e)::text FROM journal_entries e WHERE user_id = ?::uuid", String.class, s.id());
-            assertThat(entryRow).doesNotContain("ANXIOUS");
+            String rating = jdbc.queryForObject("SELECT report_rating_enc FROM journal_entries WHERE user_id = ?::uuid", String.class, s.id());
+            assertThat(rating).isNotNull().isNotEqualTo("2").hasSizeGreaterThan(16);
 
             // ...while the owner still sees their own profile in clear
             mvc.perform(as(s, get("/api/v1/me")))
@@ -357,22 +358,31 @@ class ApiIntegrationTest extends IntegrationTest {
         }
 
         @Test
-        void moodIsNotStoredForUsersWhoDidNotOptIn() throws Exception {
+        void ratingIsNotStoredForUsersWhoDidNotOptIn() throws Exception {
             Session s = signup("lee");
-            createEntry(s, "\"reportSentiment\":\"HAPPY\"");
+            createEntry(s, "\"reportRating\":4");
             Integer stored = jdbc.queryForObject(
-                    "SELECT count(*) FROM journal_entries WHERE user_id = ?::uuid AND report_sentiment_enc IS NOT NULL", Integer.class, s.id());
+                    "SELECT count(*) FROM journal_entries WHERE user_id = ?::uuid AND report_rating_enc IS NOT NULL", Integer.class, s.id());
             assertThat(stored).isZero();
         }
 
         @Test
-        void optingOutDeletesStoredMoods() throws Exception {
+        void ratingOutsideOneToFiveIsRejected() throws Exception {
+            Session s = signup(uniqueName("ned"), "\"email\":\"n@example.com\",\"weeklyReport\":true");
+            String body = """
+                    {"id":"%s","timeZone":"UTC","ciphertext":"Y2lwaGVydGV4dA==","iv":"%s","reportRating":6}
+                    """.formatted(UUID.randomUUID(), IV);
+            mvc.perform(as(s, post("/api/v1/entries")).content(body)).andExpect(status().isBadRequest());
+        }
+
+        @Test
+        void optingOutDeletesStoredRatings() throws Exception {
             Session s = signup(uniqueName("mia"), "\"email\":\"m@example.com\",\"weeklyReport\":true");
-            createEntry(s, "\"reportSentiment\":\"SAD\"");
+            createEntry(s, "\"reportRating\":1");
             mvc.perform(as(s, patch("/api/v1/me")).content("{\"weeklyReport\":false}"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.weeklyReport").value(false));
             Integer stored = jdbc.queryForObject(
-                    "SELECT count(*) FROM journal_entries WHERE user_id = ?::uuid AND report_sentiment_enc IS NOT NULL", Integer.class, s.id());
+                    "SELECT count(*) FROM journal_entries WHERE user_id = ?::uuid AND report_rating_enc IS NOT NULL", Integer.class, s.id());
             assertThat(stored).isZero();
         }
     }

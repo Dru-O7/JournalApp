@@ -18,6 +18,12 @@
   /* Activity heatmap: empty day / written day */
   --hm-0: #ece6dc;
   --hm-on: #6a57cc;
+  /* Mood scale, awful -> great: orange through neutral to violet (colour-blind safe, no red/green) */
+  --hm-r1: #c4532f;
+  --hm-r2: #e8a47f;
+  --hm-r3: #cfc5b6;
+  --hm-r4: #b1a6ea;
+  --hm-r5: #6a57cc;
   --shadow: 0 1px 2px rgba(43, 39, 35, 0.06), 0 4px 16px rgba(43, 39, 35, 0.06);
   --radius: 12px;
   --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
@@ -44,6 +50,11 @@
     --focus: #a99cf5;
     --hm-0: #2f2c28;
     --hm-on: #9d8fe8;
+    --hm-r1: #e3785a;
+    --hm-r2: #8f5a44;
+    --hm-r3: #55504a;
+    --hm-r4: #5f5598;
+    --hm-r5: #9d8fe8;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
     color-scheme: dark;
   }
@@ -173,9 +184,6 @@ button.full { width: 100%; }
 .empty { text-align: center; padding: 3rem 1rem; color: var(--muted); }
 
 .mood { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.75rem; padding: 0.05rem 0.45rem; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
-.moods { display: flex; gap: 0.4rem; flex-wrap: wrap; }
-.moods button { padding: 0.35rem 0.75rem; border-radius: 999px; font-size: 0.88rem; }
-.moods button[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
 
 .lock-note { display: inline-flex; gap: 0.35rem; align-items: center; font-size: 0.8rem; color: var(--ok); }
 
@@ -190,6 +198,9 @@ th { color: var(--muted); font-weight: 500; font-size: 0.82rem; text-transform: 
 /* ---------- modal ---------- */
 dialog.modal { width: min(440px, calc(100vw - 2rem)); color: var(--text); padding: 1.25rem; }
 dialog.modal::backdrop { background: rgba(24, 22, 20, 0.55); }
+dialog.confirm h2 { font-size: 1.15rem; margin: 0 0 0.4rem; }
+dialog.confirm p { margin: 0 0 1.1rem; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 0.5rem; flex-wrap: wrap; }
 
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.25rem; align-items: start; }
 .center { display: grid; place-items: center; min-height: 60vh; color: var(--muted); }
@@ -220,6 +231,18 @@ dialog.modal::backdrop { background: rgba(24, 22, 20, 0.55); }
 }
 .hm-legend i { position: static; display: inline-block; width: 11px; height: 11px; }
 .hm-cell.on::before, .hm-legend i.on { background: var(--hm-on); }
+.hm-cell.r1::before, .hm-legend i.r1 { background: var(--hm-r1); }
+.hm-cell.r2::before, .hm-legend i.r2 { background: var(--hm-r2); }
+.hm-cell.r3::before, .hm-legend i.r3 { background: var(--hm-r3); }
+.hm-cell.r4::before, .hm-legend i.r4 { background: var(--hm-r4); }
+.hm-cell.r5::before, .hm-legend i.r5 { background: var(--hm-r5); }
+/* Written but not rated: an empty square with a ring, so it reads as "a day you wrote" */
+.hm-cell.unrated::before, .hm-legend i.unrated { box-shadow: inset 0 0 0 1.5px var(--muted); }
+.hm.loading .hm-cell::before { opacity: 0.5; }
+.hm-legend .hm-scale-end { margin-left: 0.6rem; margin-right: 0.2rem; }
+.hm-views { margin-left: auto; display: inline-flex; border: 1px solid var(--border); border-radius: 999px; padding: 2px; }
+.hm-views button { border: none; background: none; border-radius: 999px; padding: 0.2rem 0.75rem; font-size: 0.82rem; color: var(--muted); }
+.hm-views button[aria-pressed='true'] { background: var(--accent-soft); color: var(--text); }
 .hm-cell.future::before { visibility: hidden; }
 .hm-cell:not(.future):hover::before { outline: 1.5px solid var(--text); outline-offset: 0.5px; }
 .hm-legend { display: flex; align-items: center; justify-content: flex-end; gap: 5px; margin-top: 0.5rem; font-size: 0.75rem; color: var(--muted); }
@@ -245,4 +268,37 @@ dialog.modal::backdrop { background: rgba(24, 22, 20, 0.55); }
 .entry-title { margin: 0; font-size: 1.6rem; overflow-wrap: anywhere; }
 .entry-read { white-space: pre-wrap; line-height: 1.7; overflow-wrap: anywhere; }
 .entry-item .m svg { vertical-align: -1px; margin-left: 0.35rem; opacity: 0.7; }
-.stack > .mood { align-self: flex-start; }
+.stack > .mood, .stack > .mood-summary { align-self: flex-start; }
+.mood-summary { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.mood.feeling { background: none; border: 1px solid var(--border); }
+
+
+/* Mood: a compact 1-5 scale, then optional feelings folded away below it */
+.mood-panel { border-top: 1px solid var(--border); padding-top: 1rem; display: grid; gap: 0.9rem; }
+.mood-picker { border: none; margin: 0; padding: 0; min-width: 0; }
+.mood-picker legend { padding: 0; margin-bottom: 0.5rem; font-size: 0.88rem; }
+.rating { display: grid; grid-template-columns: repeat(5, 1fr); max-width: 26rem; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.rating button {
+  display: flex; flex-direction: column; align-items: center; gap: 0.2rem;
+  border: none; border-radius: 0; background: none; padding: 0.5rem 0.25rem 0.45rem;
+  font-size: 0.75rem; color: var(--muted);
+}
+.rating button + button { border-left: 1px solid var(--border); }
+.rating-emoji { font-size: 1.3rem; line-height: 1; filter: grayscale(0.7); opacity: 0.7; transition: filter 0.15s, opacity 0.15s; }
+.rating button:hover .rating-emoji { filter: none; opacity: 1; }
+.rating button[aria-pressed='true'] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+.rating button[aria-pressed='true'] .rating-emoji { filter: none; opacity: 1; }
+
+.feelings summary { cursor: pointer; font-size: 0.88rem; list-style: none; display: flex; align-items: baseline; gap: 0.4rem; width: fit-content; }
+.feelings summary::-webkit-details-marker { display: none; }
+.feelings summary::before { content: '›'; display: inline-block; width: 0.7rem; color: var(--muted); transition: transform 0.15s; }
+.feelings[open] summary::before { transform: rotate(90deg); }
+.feelings-picked { color: var(--accent); }
+.feeling-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem 1.5rem; margin-top: 0.75rem; padding-left: 1.1rem; }
+@media (max-width: 600px) {
+  .feeling-groups { grid-template-columns: 1fr; padding-left: 0; }
+}
+.feeling-group-label { display: block; margin-bottom: 0.35rem; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.chips button { padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.8rem; }
+.chips button[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }

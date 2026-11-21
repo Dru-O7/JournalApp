@@ -11,7 +11,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * A journal entry. The server only ever holds the ciphertext; title, content and mood are
+ * A journal entry. The server only ever holds the ciphertext; title, content, day rating and feelings are
  * encrypted in the browser with the owner's data key, using the entry id as associated data
  * (so ciphertexts cannot be moved between entries without detection).
  *
@@ -40,8 +40,8 @@ public class JournalEntry {
     @Column(name = "enc_version", nullable = false)
     private short encVersion = 1;
 
-    @Column(name = "report_sentiment_enc", columnDefinition = "text")
-    private String reportSentimentEnc;
+    @Column(name = "report_rating_enc", columnDefinition = "text")
+    private String reportRatingEnc;
 
     @Column(name = "entry_date", nullable = false, updatable = false)
     private LocalDate entryDate;

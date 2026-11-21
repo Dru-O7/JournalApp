@@ -1,4 +1,4 @@
-import type { Sentiment } from './crypto';
+import type { Rating } from './mood';
 
 export interface Me {
   id: string;
@@ -148,9 +148,9 @@ export const api = {
   getEntry: (id: string) => request<EntryRecord>('GET', `/entries/${encodeURIComponent(id)}`),
   listEntries: (page: number, size = 20) => request<Page<EntryRecord>>('GET', `/entries?page=${page}&size=${size}`),
   /** Creates today's entry; `timeZone` decides which day "today" is. 409 if today's entry exists. */
-  createEntry: (body: { id: string; timeZone: string; ciphertext: string; iv: string; reportSentiment: Sentiment | null }) =>
+  createEntry: (body: { id: string; timeZone: string; ciphertext: string; iv: string; reportRating: Rating | null }) =>
     request<EntryRecord>('POST', '/entries', body),
-  updateEntry: (id: string, body: { ciphertext: string; iv: string; reportSentiment: Sentiment | null; version: number }) =>
+  updateEntry: (id: string, body: { ciphertext: string; iv: string; reportRating: Rating | null; version: number }) =>
     request<EntryRecord>('PUT', `/entries/${encodeURIComponent(id)}`, body),
 
   adminUsers: (page: number) => request<Page<AdminUser>>('GET', `/admin/users?page=${page}&size=50`),
