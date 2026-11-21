@@ -24,8 +24,10 @@ interface SessionValue {
   recoveryCode: ShownRecoveryCode | null;
   dismissRecoveryCode(): void;
   setUpRecovery(currentPassword: string): Promise<void>;
-  /** Resets a forgotten password with a recovery code and signs in. */
-  recover(username: string, code: string, newPassword: string): Promise<void>;
+  /** Forgotten password, step 1: checks the username and recovery code; throws if they are wrong. */
+  verifyRecovery(username: string, code: string): Promise<VerifiedRecovery>;
+  /** Step 2: sets the new password, issues a new recovery code, and signs in. */
+  completeRecovery(verified: VerifiedRecovery, newPassword: string): Promise<void>;
   reauthenticate(password: string): Promise<void>;
   login(username: string, password: string): Promise<void>;
   signup(input: { username: string; password: string; email: string; weeklyReport: boolean }): Promise<void>;
@@ -33,6 +35,13 @@ interface SessionValue {
   changeCredentials(currentPassword: string, newUsername: string, newPassword: string): Promise<void>;
   setMe(me: Me): void;
   logout(notice?: string): void;
+}
+
+/** A recovery code that checked out: held in memory between the two reset steps, never stored. */
+export interface VerifiedRecovery {
+  username: string;
+  recoveryAuthKey: string;
+  dataKey: CryptoKey;
 }
 
 export interface ShownRecoveryCode {
@@ -189,22 +198,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [me],
   );
 
-  const recover = useCallback(
-    async (username: string, code: string, newPassword: string) => {
-      const keys = await deriveRecoveryKeys(code); // throws on a malformed code
-      const start = await api.recoveryStart(username, keys.authKey);
-      let dataKey: CryptoKey;
-      try {
-        dataKey = await unwrapDataKey({ wrappedKey: start.recoveryWrappedKey, wrappedKeyIv: start.recoveryWrappedKeyIv }, keys.kek, true);
-      } catch {
-        throw new Error('Incorrect username or recovery code.');
-      }
+  const verifyRecovery = useCallback(async (username: string, code: string): Promise<VerifiedRecovery> => {
+    const keys = await deriveRecoveryKeys(code); // throws on a malformed code
+    const start = await api.recoveryStart(username, keys.authKey);
+    try {
+      // The server accepted the code; this proves it also unlocks the journal key.
+      const dataKey = await unwrapDataKey({ wrappedKey: start.recoveryWrappedKey, wrappedKeyIv: start.recoveryWrappedKeyIv }, keys.kek, true);
+      return { username, recoveryAuthKey: keys.authKey, dataKey };
+    } catch {
+      throw new Error('Incorrect username or recovery code.');
+    }
+  }, []);
+
+  const completeRecovery = useCallback(
+    async ({ username, recoveryAuthKey, dataKey }: VerifiedRecovery, newPassword: string) => {
       const next = await deriveKeys(username, newPassword);
       const wrapped = await wrapDataKey(dataKey, next.kek);
       const fresh = await createRecovery(dataKey); // the used code is retired
       const res = await api.recoveryComplete({
         username,
-        recoveryAuthKey: keys.authKey,
+        recoveryAuthKey,
         newAuthKey: next.authKey,
         newWrappedKey: wrapped.wrappedKey,
         newWrappedKeyIv: wrapped.wrappedKeyIv,
@@ -242,10 +255,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<SessionValue>(
     () => ({
-      status, me, dataKey, notice, expired, recoveryCode, dismissRecoveryCode, setUpRecovery, recover,
+      status, me, dataKey, notice, expired, recoveryCode, dismissRecoveryCode, setUpRecovery, verifyRecovery, completeRecovery,
       reauthenticate, login, signup, unlock, changeCredentials, setMe, logout,
     }),
-    [status, me, dataKey, notice, expired, recoveryCode, dismissRecoveryCode, setUpRecovery, recover,
+    [status, me, dataKey, notice, expired, recoveryCode, dismissRecoveryCode, setUpRecovery, verifyRecovery, completeRecovery,
       reauthenticate, login, signup, unlock, changeCredentials, logout],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

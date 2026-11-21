@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { useSession } from '../session';
+import { useSession, type VerifiedRecovery } from '../session';
 import { normaliseRecoveryCode, passwordProblem } from '../crypto';
 import { Alert, LockIcon, PasswordField, TextField, useAction, useFieldError, usePageTitle } from '../components/ui';
 
@@ -144,25 +144,49 @@ export function SignupPage() {
   );
 }
 
-/** Forgotten password: a recovery code unwraps the data key in the browser, which is re-wrapped under a new password. */
+/**
+ * Forgotten password, in two steps: first the username and recovery code are checked (by the server, and
+ * by unwrapping the journal key in the browser); only then is a new password asked for.
+ */
 export function RecoverPage() {
-  const { recover } = useSession();
+  const { verifyRecovery, completeRecovery } = useSession();
   const [username, setUsername] = useState('');
   const [code, setCode] = useState('');
+  const [verified, setVerified] = useState<VerifiedRecovery | null>(null);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const { busy, error, run } = useAction();
+  const { busy, error, setError, run } = useAction();
   const { fail, errorFor, clear } = useFieldError();
+  const newPasswordRef = useRef<HTMLDivElement>(null);
   usePageTitle('Reset password');
 
-  const submit = (e: FormEvent) => {
+  useEffect(() => {
+    if (verified) newPasswordRef.current?.querySelector('input')?.focus();
+  }, [verified]);
+
+  const check = (e: FormEvent) => {
     e.preventDefault();
     clear();
     if (!normaliseRecoveryCode(code)) return fail('r-code', 'A recovery code has 32 letters and digits, like 7K3M-Q9TB-…');
-    const problem = passwordProblem(password, username.trim());
+    run(async () => setVerified(await verifyRecovery(username.trim(), code)));
+  };
+
+  const reset = (e: FormEvent) => {
+    e.preventDefault();
+    clear();
+    if (!verified) return;
+    const problem = passwordProblem(password, verified.username);
     if (problem) return fail('r-new', problem);
     if (password !== confirm) return fail('r-confirm', 'Passwords do not match.');
-    run(() => recover(username.trim(), code, password));
+    run(() => completeRecovery(verified, password));
+  };
+
+  const back = () => {
+    setVerified(null);
+    setPassword('');
+    setConfirm('');
+    setError(null);
+    clear();
   };
 
   return (
@@ -172,29 +196,49 @@ export function RecoverPage() {
           <LockIcon size={24} /> Reset password
         </h1>
         <p className="muted small">
-          Use the recovery code you saved when you set up your journal. Your entries stay readable, and every other device is
-          signed out.
+          {verified
+            ? 'Choose a new password. Your entries stay readable, and every other device is signed out.'
+            : 'Enter your username and the recovery code you saved when you set up your journal.'}
         </p>
         <Alert>{error}</Alert>
-        <form onSubmit={submit} onChange={clear}>
-          <div className="field">
-            <label htmlFor="r-username">Username</label>
-            <input id="r-username" type="text" value={username} autoComplete="username" onChange={(e) => setUsername(e.target.value)} required />
-          </div>
-          <TextField
-            id="r-code"
-            label="Recovery code"
-            value={code}
-            onChange={setCode}
-            autoComplete="off"
-            error={errorFor('r-code')}
-          />
-          <PasswordField id="r-new" label="New password" value={password} onChange={setPassword} autoComplete="new-password" error={errorFor('r-new')} />
-          <PasswordField id="r-confirm" label="Confirm new password" value={confirm} onChange={setConfirm} autoComplete="new-password" error={errorFor('r-confirm')} />
-          <button className="primary full" disabled={busy}>
-            {busy ? 'Re-encrypting…' : 'Reset password'}
-          </button>
-        </form>
+        {!verified ? (
+          <form onSubmit={check} onChange={clear}>
+            <div className="field">
+              <label htmlFor="r-username">Username</label>
+              <input id="r-username" type="text" value={username} autoComplete="username" onChange={(e) => setUsername(e.target.value)} required />
+            </div>
+            <TextField
+              id="r-code"
+              label="Recovery code"
+              value={code}
+              onChange={setCode}
+              autoComplete="off"
+              hint="32 letters and digits. Dashes, spaces and case don't matter."
+              error={errorFor('r-code')}
+            />
+            <button className="primary full" disabled={busy}>
+              {busy ? 'Checking…' : 'Continue'}
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={reset} onChange={clear}>
+            <Alert kind="ok">
+              Recovery code accepted for <strong>{verified.username}</strong>.
+            </Alert>
+            {/* Lets password managers save the new password under the right account. */}
+            <input type="text" autoComplete="username" value={verified.username} readOnly hidden />
+            <div ref={newPasswordRef}>
+              <PasswordField id="r-new" label="New password" value={password} onChange={setPassword} autoComplete="new-password" error={errorFor('r-new')} />
+            </div>
+            <PasswordField id="r-confirm" label="Confirm new password" value={confirm} onChange={setConfirm} autoComplete="new-password" error={errorFor('r-confirm')} />
+            <button className="primary full" disabled={busy}>
+              {busy ? 'Re-encrypting…' : 'Set new password'}
+            </button>
+            <button type="button" className="ghost full" style={{ marginTop: '0.5rem' }} disabled={busy} onClick={back}>
+              Back
+            </button>
+          </form>
+        )}
         <p className="small" style={{ marginTop: '1rem' }}>
           Remembered it? <Link to="/">Sign in</Link>
         </p>

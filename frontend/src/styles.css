@@ -415,3 +415,13 @@ dialog.recovery h2 { font-size: 1.2rem; margin: 0 0 0.5rem; }
   .bars-head, .bars-row { grid-template-columns: 4.8rem 1fr 3.2rem; }
   .column-label { font-size: 0.7rem; }
 }
+
+/* Browser autofill paints its own (often olive/yellow) background; keep autofilled fields on-theme. */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--text);
+  caret-color: var(--text);
+  box-shadow: 0 0 0 1000px var(--surface) inset;
+  transition: background-color 9999s ease-out 0s;
+}

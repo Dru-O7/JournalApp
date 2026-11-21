@@ -313,11 +313,14 @@ Other protections:
   ([crypto.ts](frontend/src/crypto.ts) `createRecovery`), and sends only the auth key and the wrapped data key.
 - **Shown once** in [RecoveryCodeDialog](frontend/src/components/RecoveryCodeDialog.tsx), with Copy and
   Download. It closes only after "I have saved my recovery code", and Escape doesn't dismiss it.
-- **Reset** (sign-in page → *Forgot password?*, `session.recover`):
-  1. `POST /auth/recovery/start` proves the code and returns the recovery-wrapped data key.
-  2. The browser unwraps it and re-wraps it under the new password, and makes a fresh code.
-  3. `POST /auth/recovery/complete` stores the new password key and the new code, bumps the token version
-     (signing out every device) and returns a session.
+- **Reset** (sign-in page → *Forgot password?*), in two screens:
+  1. **Check the code** (`session.verifyRecovery`): `POST /auth/recovery/start` proves the code and returns
+     the recovery-wrapped data key, and the browser unwraps it. Only if both succeed does the page ask for a
+     new password. The unwrapped key stays in the page's memory between the screens and is never stored.
+  2. **Set the password** (`session.completeRecovery`): the browser re-wraps the key under the new password and
+     makes a fresh code. `POST /auth/recovery/complete` checks the code again (the server keeps no state
+     between the steps), stores the new password key and code, bumps the token version (signing out every
+     device) and returns a session.
 - Both steps use the login rate limiter and return the same `401` for an unknown user, an account without a
   code, or a wrong code. Changing the username or password leaves the code valid, because it wraps the same
   data key.
