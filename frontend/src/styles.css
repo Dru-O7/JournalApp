@@ -121,7 +121,14 @@ a { color: var(--accent); }
   .rail .rail-bottom { margin-top: 0; }
   .main { padding: 1.75rem 1rem 6.5rem; }
 }
-.narrow { max-width: 440px; margin: 3rem auto; padding: 0 1rem; }
+.narrow {
+  max-width: 420px; min-height: 100vh; margin: 0 auto; padding: 3rem 1.25rem;
+  display: flex; flex-direction: column; justify-content: center;
+}
+/* Signed-out screens: no card frame, just the page; the lock carries the accent. */
+.narrow > .card { background: none; border: none; box-shadow: none; padding: 0; }
+.narrow h1 { font-size: 2.4rem; font-weight: 400; gap: 0.6rem; }
+.narrow h1 svg { color: var(--accent); }
 
 .card {
   background: var(--surface);
@@ -471,3 +478,15 @@ input:-webkit-autofill:focus {
   box-shadow: 0 0 0 1000px var(--surface) inset;
   transition: background-color 9999s ease-out 0s;
 }
+
+/* ---------- Settings: one column of grouped sections ---------- */
+.settings { max-width: 680px; margin: 0 auto; }
+.settings > h1 { margin-bottom: 0.5rem; }
+.settings-group { margin-top: 2.5rem; }
+.settings-group > h2 { margin: 0 0 0.25rem; font-family: var(--sans); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.setting { padding: 1.5rem 0; border-top: 1px solid var(--border); }
+.setting h3 { font-size: 1.3rem; margin-bottom: 0.35rem; }
+.setting > p.muted { max-width: 52ch; }
+.setting .field { max-width: 420px; }
+.settings-group.danger > h2 { color: var(--danger); }
+.settings-group.danger .setting { border-top-color: color-mix(in srgb, var(--danger) 35%, var(--border)); }

@@ -131,7 +131,7 @@ export function MoodLineChart({ data }: { data: Insights }) {
         <Tip x={Math.min(Math.max(x(active!), 90), W - 90)} y={M.top + 34}>
           <strong>{a.avg !== null ? a.avg.toFixed(1) : '–'}</strong> 7-day average
           <br />
-          {a.rated ? `Rated ${RATINGS[a.rated.rating - 1].emoji} ${RATINGS[a.rated.rating - 1].label}` : 'Not rated'} · {dayFmt.format(asDate(a.day))}
+          {a.rated ? `Rated ${RATINGS[a.rated.rating - 1].label}` : 'Not rated'} · {dayFmt.format(asDate(a.day))}
         </Tip>
       )}
     </div>
@@ -158,7 +158,7 @@ export function MoodTable({ data }: { data: Insights }) {
               <tr key={r.date}>
                 <td>{dayFmt.format(asDate(r.date))}</td>
                 <td>
-                  {RATINGS[r.rating - 1].emoji} {RATINGS[r.rating - 1].label}
+                  <i className={`mood-dot r${r.rating}`} aria-hidden /> {RATINGS[r.rating - 1].label}
                 </td>
                 <td className="num">{avg.get(r.date)?.toFixed(1) ?? '–'}</td>
               </tr>
@@ -187,7 +187,7 @@ export function RatingColumns({ distribution }: { distribution: number[] }) {
               <div className={`column-bar r${r.value}`} style={{ height: `${(count / max) * 100}%` }} />
             </div>
             <span className="column-label">
-              <span aria-hidden>{r.emoji}</span> {r.label}
+              {r.label}
             </span>
           </div>
         );

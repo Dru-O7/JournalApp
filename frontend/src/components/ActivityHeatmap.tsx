@@ -109,7 +109,7 @@ export function ActivityHeatmap({ refreshKey }: { refreshKey: number }) {
     const x = Math.min(Math.max(r.left + r.width / 2 - card.left, 90), card.width - 90);
     const when = tipDate.format(new Date(`${c.date}T12:00:00`));
     const what =
-      view === 'mood' && c.rating ? `${RATINGS[c.rating - 1].emoji} ${RATINGS[c.rating - 1].label}`
+      view === 'mood' && c.rating ? RATINGS[c.rating - 1].label
         : c.written ? (view === 'mood' ? 'Written, no rating' : 'Written')
           : 'No entry';
     setTip({ x, y: r.top - card.top, text: `${what} · ${when}` });

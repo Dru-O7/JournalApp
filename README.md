@@ -31,8 +31,12 @@ This README is the developer guide: what the app does, how it is put together, a
   read-only. Entries cannot be deleted; deleting the account removes everything.
 - **Mood.** Each day gets an optional **1–5 rating** (Awful, Bad, Okay, Good, Great) and any number of
   **feeling words**, grouped by energy and pleasantness.
-- **Your year.** A calendar heatmap with two views: **Written** (days with an entry, plus your streak) and
-  **Mood** (each day coloured by its rating).
+- **Today.** The app opens on today's page: a big date, a greeting with this week's moods and your streak,
+  the prompt, and the entry written straight onto the page. It **saves as you write**.
+- **Journal.** Past days read like a book: one chapter per month, newest first, beside a calendar of the
+  month coloured by mood.
+- **Your year.** On Insights, a year heatmap with two views: **Written** (days with an entry, plus your
+  streak) and **Mood** (each day coloured by its rating).
 - **Insights.** Charts of your mood over the last 30 days, 90 days or year: 7-day average, how your days
   went, the best weekday, and your most frequent feelings. Computed in the browser.
 - **Greeting and prompts.** A local "Good evening, name" with today's status, and a daily writing prompt on a
@@ -60,7 +64,7 @@ The server enforces the journal rules as well as the UI:
 | Database | PostgreSQL 15+, schema managed by Flyway |
 | Scheduling | Spring `@Scheduled` + ShedLock (JDBC) so jobs run on one instance only |
 | API docs | springdoc OpenAPI / Swagger UI (local profile only) |
-| Frontend | React 19, React Router 7 (data router), TypeScript 6, Vite 8, Web Crypto API |
+| Frontend | React 19, React Router 7 (data router), TypeScript 6, Vite 8, Web Crypto API; Literata + Inter bundled via `@fontsource-variable` (no font CDN) |
 | Tests | JUnit 5 + MockMvc on an embedded PostgreSQL (zonky); Vitest |
 | CI | GitHub Actions ([.github/workflows](.github/workflows)) |
 
@@ -137,9 +141,10 @@ JournalApp/
         ├── insights.ts             Pure calculations behind the Insights charts
         ├── unsaved.ts              "Unsaved changes?" guard shared across the app
         ├── activity.ts             Pure heatmap helpers (grid, streak, mood average)
-        ├── components/             ActivityHeatmap, Charts, ConfirmDialog, ReauthDialog, RecoveryCodeDialog, ui
-        ├── pages/                  Journal, Insights, Settings, Admin, Auth (login/signup/recover), Unlock
-        └── styles.css              All styles; theme tokens at the top (light + dark)
+        ├── components/             Editor (today's page), ActivityHeatmap, Charts, Icons, ConfirmDialog,
+        │                           ReauthDialog, RecoveryCodeDialog, ui
+        ├── pages/                  Today, Journal, Insights, Settings, Admin, Auth (login/signup/recover), Unlock
+        └── styles.css              All styles; theme tokens at the top (Night: dark first, plus light)
 ```
 
 ---
@@ -184,6 +189,12 @@ returns `404`, never someone else's data.
     `locked` until the password is entered again ([UnlockPage](frontend/src/pages/UnlockPage.tsx)).
   - If the token expires or is revoked while the app is open, the page stays mounted and
     [ReauthDialog](frontend/src/components/ReauthDialog.tsx) asks for the password, so unsaved writing survives.
+- **Layout:** an icon rail on the left (Today · Journal · Insights · Settings, plus Admin for admins and
+  Sign out); under 720px it becomes a bottom tab bar. Routes: `/` Today, `/journal`, `/insights`,
+  `/settings`, `/admin`.
+- **Look ("Night"):** dark-first with an amber accent, and a light theme that follows the system setting.
+  Literata for writing and headings, Inter for interface text. Icons are inline SVG
+  ([Icons.tsx](frontend/src/components/Icons.tsx)); the UI uses no emoji.
 - **Routing** uses a data router (`createBrowserRouter`) only so the editor can block navigation with
   `useBlocker`. `App` keeps its own `<Routes>` underneath.
 - **API calls** go through [api.ts](frontend/src/api.ts). It adds the bearer token, turns problem+json into
@@ -263,30 +274,47 @@ Other protections:
 - `POST /entries` returns `409` if today's entry exists, which includes one written in another tab or device.
   `PUT` needs the last-seen `version`: a stale one gives `409`, and after `locksAt` it gives `403`.
 - On a `409` the editor shows the other version next to yours and offers "Save mine over it" or "Use the
-  other version" ([JournalPage.tsx](frontend/src/pages/JournalPage.tsx), `Editor`).
+  other version" ([Editor.tsx](frontend/src/components/Editor.tsx)).
+
+### Today and autosave
+- [TodayPage.tsx](frontend/src/pages/TodayPage.tsx) loads the 14 most recent entries (today's entry plus the
+  week strip) and the activity dates (for the streak), restores any draft, then mounts the
+  [Editor](frontend/src/components/Editor.tsx). Only today's entry is ever editable, so this is the only
+  place that writes.
+- **Autosave:** 1.5 s after typing stops the editor encrypts and saves. Status: *Editing…*, *Saving…*,
+  *Saved · time*, or *Not saved* with **Retry**. It skips a blank page, an open conflict and a restored
+  draft (which offers **Save it** / **Discard**). After a failure it waits for the next edit instead of
+  retrying in a loop. Enter in the title saves at once.
+- **Leaving:** blocked in-app navigation saves first and only asks to discard (in-app dialog) if that fails.
+
+### Journal
+- [JournalPage.tsx](frontend/src/pages/JournalPage.tsx) loads and decrypts all entries
+  ([entries.ts](frontend/src/entries.ts)) and shows one month at a time: a chapter of days (newest first,
+  long days expand with *Read the whole day*) beside a month calendar coloured by mood, whose days link to
+  their entry. Today's day links back to Today.
 
 ### Mood: rating and feelings
-- Defined in [mood.ts](frontend/src/mood.ts): `RATINGS` (1–5 with emoji and label) and `FEELING_GROUPS`
+- Defined in [mood.ts](frontend/src/mood.ts): `RATINGS` (1–5 with label, and an emoji used only in the Markdown export) and `FEELING_GROUPS`
   (Upbeat, At ease, On edge, Low; four words each). They are stored in the encrypted entry as `r` and `f`.
 - The server never sees feelings. It sees the rating only as `reportRating` on create/update, and keeps it
   (encrypted with `DataCipher`, column `report_rating_enc`) **only** if the user opted in to the weekly
   email. Opting out deletes all stored copies.
 
-### Year calendar
+### Year calendar (Insights)
 - **Written view:** `GET /entries/activity` returns dates only, so entry contents are never involved.
   `activity.ts` builds a 53-week grid (Sunday first) and the current streak.
 - **Mood view:** ratings are encrypted, so [ActivityHeatmap.tsx](frontend/src/components/ActivityHeatmap.tsx)
   fetches the last year's entries (`size=100`, stopping once past the grid's first day), decrypts them in the
   browser and colours each day. It loads only when the Mood view is selected, and again after each save. The
-  colour scale (`--hm-r1`…`--hm-r5` in `styles.css`) runs orange → neutral → violet; it avoids red/green for
-  colour-blind users.
+  colour scale (`--hm-r1`…`--hm-r5` in `styles.css`) runs orange → neutral → blue, shared with the week strip,
+  the Journal calendar and the charts; it avoids red/green for colour-blind users.
 
 ### Unsaved writing
 - [unsaved.ts](frontend/src/unsaved.ts) tracks whether the editor is dirty. `confirmDiscard()` asks through
-  the in-app [ConfirmDialog](frontend/src/components/ConfirmDialog.tsx) before switching days, signing out,
-  or navigating away (`useBlocker`). Reuse `confirmDialog({...})` instead of `window.confirm`.
+  the in-app [ConfirmDialog](frontend/src/components/ConfirmDialog.tsx) before signing out with unsaved
+  changes, or navigating away when the save-on-leave fails (`useBlocker`). Reuse `confirmDialog({...})` instead of `window.confirm`.
 - [drafts.ts](frontend/src/drafts.ts) saves an encrypted draft about 400 ms after each change. It holds the
-  entry id, the base version, the day and the time saved. After a reload and unlock, `JournalPage` reopens the
+  entry id, the base version, the day and the time saved. After a reload and unlock, `TodayPage` reopens the
   editor with the draft. Drafts are dropped if their day has ended or the entry is locked.
 - A restored draft saves against the version it started from, so edits made elsewhere still produce the
   conflict prompt rather than being overwritten.
@@ -324,7 +352,7 @@ Other protections:
 - Both steps use the login rate limiter and return the same `401` for an unknown user, an account without a
   code, or a wrong code. Changing the username or password leaves the code valid, because it wraps the same
   data key.
-- Accounts without a code see a reminder on the journal page linking to Settings.
+- Accounts without a code see a reminder on the Today page linking to Settings.
 
 ### Export
 - Settings → *Export your journal*. [entries.ts](frontend/src/entries.ts) `loadEntries` pages through
@@ -336,7 +364,7 @@ Other protections:
   [Common changes](#common-changes) before adding one.
 
 ### Greeting and writing prompts
-- The journal page greets by local time of day ("Good morning / afternoon / evening, name") and says whether
+- The Today page greets by local time of day ("Good morning / afternoon / evening, name") and says whether
   today's entry is written. Everything comes from data the page already has; there is no greeting endpoint.
 - [prompts.ts](frontend/src/prompts.ts) holds the prompt list. The prompt is picked from the local date, so
   it is the same all day on every device, and *Another* steps through the list. It shows above an empty entry
@@ -446,7 +474,7 @@ Profiles:
 ./mvnw verify          # backend: unit + integration tests on an embedded PostgreSQL (no services needed)
 
 cd frontend
-npm test               # Vitest: crypto, drafts, heatmap helpers
+npm test               # Vitest: crypto, export, insights, prompts, calendar and streak helpers
 npm run typecheck      # tsc
 npm run build          # typecheck + production build (adds the CSP)
 

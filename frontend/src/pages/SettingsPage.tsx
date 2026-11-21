@@ -10,17 +10,27 @@ import { Alert, PasswordField, TextField, useAction, useFieldError, usePageTitle
 export function SettingsPage() {
   usePageTitle('Settings');
   return (
-    <>
+    <div className="settings">
       <h1>Settings</h1>
-      <div className="grid-2" style={{ marginTop: '1rem' }}>
+      <section className="settings-group" aria-labelledby="sg-account">
+        <h2 id="sg-account">Account</h2>
         <ProfileCard />
-        <ExportCard />
-        <RecoveryCard />
         <CredentialsCard />
+      </section>
+      <section className="settings-group" aria-labelledby="sg-security">
+        <h2 id="sg-security">Security</h2>
+        <RecoveryCard />
         <SessionsCard />
+      </section>
+      <section className="settings-group" aria-labelledby="sg-data">
+        <h2 id="sg-data">Your data</h2>
+        <ExportCard />
+      </section>
+      <section className="settings-group danger" aria-labelledby="sg-danger">
+        <h2 id="sg-danger">Danger zone</h2>
         <DeleteCard />
-      </div>
-    </>
+      </section>
+    </div>
   );
 }
 
@@ -45,8 +55,8 @@ function ProfileCard() {
   };
 
   return (
-    <form className="card" onSubmit={submit} onChange={clear}>
-      <h2>Profile</h2>
+    <form className="setting" onSubmit={submit} onChange={clear}>
+      <h3>Email &amp; weekly report</h3>
       <p className="muted small">Stored encrypted. Used only to send your weekly email.</p>
       <Alert>{error}</Alert>
       <Alert kind="ok">{ok}</Alert>
@@ -87,8 +97,8 @@ function ExportCard() {
     });
 
   return (
-    <div className="card">
-      <h2>Export your journal</h2>
+    <div className="setting">
+      <h3>Export your journal</h3>
       <p className="muted small">
         Downloads every entry, decrypted on this device. <strong>The file is not encrypted</strong>, so keep it somewhere safe.
       </p>
@@ -125,8 +135,8 @@ function RecoveryCard() {
   };
 
   return (
-    <form className="card" id="recovery" onSubmit={submit}>
-      <h2>Recovery code</h2>
+    <form className="setting" id="recovery" onSubmit={submit}>
+      <h3>Recovery code</h3>
       <p className="muted small">
         {has
           ? 'Set up. If you forget your password, use it on the sign-in page. Make a new one if you lost it or think someone saw it; the old one stops working.'
@@ -168,8 +178,8 @@ function CredentialsCard() {
   };
 
   return (
-    <form className="card" onSubmit={submit} onChange={clear}>
-      <h2>Username &amp; password</h2>
+    <form className="setting" onSubmit={submit} onChange={clear}>
+      <h3>Username &amp; password</h3>
       <p className="muted small">
         Your journal key is re-encrypted with the new password on this device. Other devices are signed out.
       </p>
@@ -201,8 +211,8 @@ function SessionsCard() {
   const { logout } = useSession();
   const { busy, error, run } = useAction();
   return (
-    <div className="card">
-      <h2>Sessions</h2>
+    <div className="setting">
+      <h3>Sessions</h3>
       <p className="muted small">Sign out on every device, including this one. Useful if you used a shared computer.</p>
       <Alert>{error}</Alert>
       <button
@@ -268,8 +278,8 @@ function DeleteCard() {
 
   if (authKey && me)
     return (
-      <form className="card danger-zone" onSubmit={remove}>
-        <h2>Delete account</h2>
+      <form className="setting danger-zone" onSubmit={remove}>
+        <h3>Delete account</h3>
         <p className="small">
           This permanently deletes <strong>{me.username}</strong> and every journal entry from the server. It cannot be undone.
         </p>
@@ -292,8 +302,8 @@ function DeleteCard() {
     );
 
   return (
-    <form className="card" onSubmit={checkPassword} onChange={clear}>
-      <h2>Delete account</h2>
+    <form className="setting" onSubmit={checkPassword} onChange={clear}>
+      <h3>Delete account</h3>
       <p className="muted small">Permanently deletes your account and all of your entries from the server.</p>
       <Alert>{error}</Alert>
       <PasswordField id="d-password" label="Password" value={password} onChange={setPassword} autoComplete="current-password" error={errorFor('d-password')} />
