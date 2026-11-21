@@ -29,13 +29,6 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
-  data:
-    redis:
-      host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6379}
-      password: ${REDIS_PASSWORD:}
-      timeout: 500ms
-      connect-timeout: 1s
   mail:
     host: ${MAIL_HOST:}
     port: ${MAIL_PORT:587}
@@ -81,8 +74,6 @@ management:
       show-details: never
   health:
     # Optional dependencies must not mark the app as down.
-    redis:
-      enabled: false
     mail:
       enabled: false
 

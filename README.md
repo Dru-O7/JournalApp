@@ -49,14 +49,15 @@ optimistic locking on edits, strict CSP on the built frontend, and no server ses
 
 ## Running locally
 
-Prerequisites: Java 17+, Node 22+, PostgreSQL (or Docker), optionally Redis.
+Prerequisites: Java 17+, Node 22+, PostgreSQL 15+.
 
 ```sh
 git clone https://github.com/Dru-O7/JournalApp.git
 cd JournalApp
 
-# 1. Dependencies (or point at your own PostgreSQL)
-docker compose up -d
+# 1. Database (local PostgreSQL on :5432; Flyway creates the tables on first start)
+psql -d postgres -c "CREATE ROLE journal LOGIN PASSWORD 'journal'"
+psql -d postgres -c "CREATE DATABASE journal OWNER journal"
 
 # 2. Backend config
 cp src/main/resources/application-local.example.yml src/main/resources/application-local.yml
@@ -82,7 +83,6 @@ All secrets come from environment variables; the app refuses to start if a requi
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | yes | PostgreSQL JDBC URL and credentials |
 | `JWT_SECRET` | yes | Base64, ≥ 32 bytes (`openssl rand -base64 32`). Rotating it signs everyone out |
 | `APP_DATA_KEY` | yes | Base64, exactly 32 bytes. **Losing it makes stored emails/cities unreadable; back it up** |
-| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | no | Cache for weather/quote; the app works without Redis |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | no | SMTP for the weekly email; skipped if unset |
 | `WEATHER_API_KEY`, `WEATHER_BASE_URL` | no | weatherstack. Default URL is HTTPS; weatherstack's free plan may require `http://`, which exposes the key in transit |
 | `CORS_ALLOWED_ORIGINS` | no | Only if the frontend is served from a different origin |

@@ -50,7 +50,7 @@ public class ExternalInfoClient {
         this.props = props;
     }
 
-    /** Cached per city for 5 minutes; the cache key is a hash so city names are not visible in Redis. */
+    /** Cached per city for 5 minutes; the cache key is a hash of the city, not the city itself. */
     @Cacheable(cacheNames = CacheConfig.WEATHER, keyGenerator = "hashedKeyGenerator", unless = "#result == null")
     public WeatherInfo weather(String city) {
         String apiKey = props.weather().apiKey();

@@ -10,7 +10,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Locale;
 
-/** Cache key = SHA-256 of the (normalised) arguments, so user-supplied values never appear in Redis keys. */
+/** Cache key = SHA-256 of the (normalised) arguments, so city names are not held in memory as cache keys. */
 @Component("hashedKeyGenerator")
 public class HashedKeyGenerator implements KeyGenerator {
     @Override

@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentMap;
 
 /**
  * Fixed-window limit on failed logins, per username and per client IP. In-memory, so the limit is
- * per instance; that is adequate for a single-instance deployment. Use a shared store (e.g. Redis)
+ * per instance; that is adequate for a single-instance deployment. Use a shared store
  * if the app is scaled horizontally.
  */
 @Component
