@@ -30,7 +30,7 @@ interface SessionValue {
   completeRecovery(verified: VerifiedRecovery, newPassword: string): Promise<void>;
   reauthenticate(password: string): Promise<void>;
   login(username: string, password: string): Promise<void>;
-  signup(input: { username: string; password: string; email: string; weeklyReport: boolean }): Promise<void>;
+  signup(input: { username: string; password: string; email?: string; weeklyReport?: boolean }): Promise<void>;
   unlock(password: string): Promise<void>;
   changeCredentials(currentPassword: string, newUsername: string, newPassword: string): Promise<void>;
   setMe(me: Me): void;
@@ -136,7 +136,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const signup = useCallback<SessionValue['signup']>(
-    async ({ username, password, email, weeklyReport }) => {
+    async ({ username, password, email = '', weeklyReport = false }) => {
       const { authKey, kek } = await deriveKeys(username, password);
       const dataKey = await generateDataKey();
       const wrapped = await wrapDataKey(dataKey, kek);

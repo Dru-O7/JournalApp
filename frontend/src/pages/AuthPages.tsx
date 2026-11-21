@@ -48,8 +48,6 @@ export function SignupPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [email, setEmail] = useState('');
-  const [weeklyReport, setWeeklyReport] = useState(false);
   const [understood, setUnderstood] = useState(false);
   const { busy, error, run } = useAction();
   const { fail, errorFor, clear } = useFieldError();
@@ -61,8 +59,7 @@ export function SignupPage() {
     const problem = passwordProblem(password, username.trim());
     if (problem) return fail('su-password', problem);
     if (password !== confirm) return fail('su-confirm', 'Passwords do not match.');
-    if (weeklyReport && !email.trim()) return fail('su-email', 'Add an email address for the weekly mood email, or turn it off below.');
-    run(() => signup({ username: username.trim(), password, email, weeklyReport }));
+    run(() => signup({ username: username.trim(), password }));
   };
 
   return (
@@ -70,8 +67,8 @@ export function SignupPage() {
       <div className="card">
         <h1>Create your journal</h1>
         <p className="muted small">
-          Everything you write is encrypted in your browser with a key derived from your password. Nobody else, including
-          the people who run this service, can read it.
+          Everything you write is encrypted in your browser. Nobody else, including the people who run this service, can
+          read it.
         </p>
         <Alert>{error}</Alert>
         <form onSubmit={submit} onChange={clear}>
@@ -102,27 +99,6 @@ export function SignupPage() {
             error={errorFor('su-password')}
           />
           <PasswordField id="su-confirm" label="Confirm password" value={confirm} onChange={setConfirm} autoComplete="new-password" error={errorFor('su-confirm')} />
-          <TextField
-            id="su-email"
-            type="email"
-            label="Email (optional)"
-            value={email}
-            onChange={setEmail}
-            autoComplete="email"
-            hint="Stored encrypted; used only for the weekly email."
-            error={errorFor('su-email')}
-          />
-          <div className="field">
-            <label className="check">
-              <input type="checkbox" checked={weeklyReport} onChange={(e) => setWeeklyReport(e.target.checked)} />
-              <span>
-                Send me a weekly mood summary by email.
-                <span className="hint" style={{ display: 'block' }}>
-                  To do this the server needs the 1–5 rating you give each day (never your writing or feelings). You can turn it off any time and those ratings are deleted.
-                </span>
-              </span>
-            </label>
-          </div>
           <div className="field">
             <label className="check">
               <input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} required />
@@ -138,6 +114,7 @@ export function SignupPage() {
         </form>
         <p className="small" style={{ marginTop: '1rem' }}>
           Already have one? <Link to="/">Sign in</Link>
+          <span className="muted"> · A weekly mood email can be turned on later in Settings.</span>
         </p>
       </div>
     </main>
