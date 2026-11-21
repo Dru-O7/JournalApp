@@ -48,12 +48,6 @@ app:
   data-key: ${APP_DATA_KEY}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
-  weather:
-    base-url: ${WEATHER_BASE_URL:https://api.weatherstack.com/current}
-    api-key: ${WEATHER_API_KEY:}
-    default-city: New Delhi
-  quote:
-    url: ${QUOTE_URL:https://stoic.tekloon.net/stoic-quote}
   login-rate-limit:
     max-attempts-per-username: 10
     max-attempts-per-ip: 50

@@ -14,8 +14,7 @@ class DataCipherTest {
 
     static AppProperties props(String dataKey) {
         return new AppProperties(new AppProperties.Jwt("x", Duration.ofMinutes(1), "i"), dataKey,
-                new AppProperties.Cors(List.of()), new AppProperties.Weather("u", "", "c"),
-                new AppProperties.Quote("q"), new AppProperties.LoginRateLimit(1, 1, Duration.ofMinutes(1)));
+                new AppProperties.Cors(List.of()), new AppProperties.LoginRateLimit(1, 1, Duration.ofMinutes(1)));
     }
 
     private final DataCipher cipher = new DataCipher(props(Base64.getEncoder().encodeToString(new byte[32])));
@@ -37,16 +36,16 @@ class DataCipherTest {
     @Test
     void valueCannotBeMovedToAnotherColumn() {
         String email = cipher.encrypt("x@example.com", "users.email");
-        assertThatThrownBy(() -> cipher.decrypt(email, "users.city")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> cipher.decrypt(email, "users.other")).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
     void tamperingIsDetected() {
-        String ct = cipher.encrypt("Pune", "users.city");
+        String ct = cipher.encrypt("Pune", "users.other");
         byte[] raw = Base64.getDecoder().decode(ct.substring(3));
         raw[raw.length - 1] ^= 1;
         String tampered = "v1:" + Base64.getEncoder().encodeToString(raw);
-        assertThatThrownBy(() -> cipher.decrypt(tampered, "users.city")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> cipher.decrypt(tampered, "users.other")).isInstanceOf(IllegalStateException.class);
     }
 
     @Test

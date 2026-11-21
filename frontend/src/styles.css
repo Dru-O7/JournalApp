@@ -165,7 +165,10 @@ button.full { width: 100%; }
 /* ---------- journal ---------- */
 .greeting { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: baseline; margin-bottom: 1.25rem; }
 .greeting h1 { margin: 0; }
-.quote { font-family: var(--serif); font-style: italic; color: var(--muted); max-width: 60ch; }
+.prompt { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.25rem 0.75rem; margin: 0; font-family: var(--serif); font-size: 1rem; }
+.prompt > span { flex: 1; min-width: 12rem; }
+.prompt .muted { font-family: var(--sans); font-size: 0.82rem; }
+.prompt button { padding: 0.15rem 0.5rem; font-size: 0.82rem; }
 
 .journal { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 1.25rem; align-items: start; }
 @media (max-width: 820px) {

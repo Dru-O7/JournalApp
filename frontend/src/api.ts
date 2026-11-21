@@ -6,7 +6,6 @@ export interface Me {
   username: string;
   roles: string[];
   email: string | null;
-  city: string | null;
   weeklyReport: boolean;
   wrappedKey: string;
   wrappedKeyIv: string;
@@ -47,14 +46,6 @@ export interface Page<T> {
 export interface Activity {
   /** Days written on in the last year (yyyy-MM-dd), oldest first. */
   days: string[];
-}
-
-export interface Greeting {
-  message: string;
-  feelsLike: number | null;
-  weatherDescription: string | null;
-  quote: string | null;
-  quoteAuthor: string | null;
 }
 
 export interface AdminUser {
@@ -129,7 +120,6 @@ export const api = {
     wrappedKey: string;
     wrappedKeyIv: string;
     email?: string;
-    city?: string;
     weeklyReport: boolean;
     recovery: RecoveryKey;
   }) => request<AuthResponse>('POST', '/auth/signup', body),
@@ -148,7 +138,7 @@ export const api = {
   login: (username: string, authKey: string) => request<AuthResponse>('POST', '/auth/login', { username, authKey }),
 
   me: () => request<Me>('GET', '/me'),
-  updateProfile: (body: { email?: string; city?: string; weeklyReport?: boolean }) => request<Me>('PATCH', '/me', body),
+  updateProfile: (body: { email?: string; weeklyReport?: boolean }) => request<Me>('PATCH', '/me', body),
   changeCredentials: (body: {
     currentAuthKey: string;
     newUsername: string;
@@ -159,7 +149,6 @@ export const api = {
   setRecovery: (currentAuthKey: string, recovery: RecoveryKey) => request<Me>('PUT', '/me/recovery', { currentAuthKey, recovery }),
   logoutEverywhere: () => request<void>('POST', '/me/logout-everywhere'),
   deleteAccount: (authKey: string) => request<void>('DELETE', '/me', { authKey }),
-  greeting: () => request<Greeting>('GET', '/me/greeting'),
 
   entryActivity: () => request<Activity>('GET', '/entries/activity'),
   getEntry: (id: string) => request<EntryRecord>('GET', `/entries/${encodeURIComponent(id)}`),

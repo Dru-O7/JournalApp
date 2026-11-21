@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useBlocker } from 'react-router-dom';
-import { api, ApiError, type EntryRecord, type Greeting } from '../api';
+import { api, ApiError, type EntryRecord } from '../api';
+import { promptFor, timeOfDayGreeting } from '../prompts';
 import { decryptEntry, encryptEntry, type EntryPlaintext } from '../crypto';
 import { FEELING_GROUPS, FEELINGS, RATINGS, ratingLabel, type Rating } from '../mood';
 import { useSession } from '../session';
@@ -148,7 +149,7 @@ export function JournalPage() {
 
   return (
     <>
-      <GreetingBanner />
+      <GreetingBanner written={loading && entries.length === 0 ? null : todays !== null} />
       {me && !me.hasRecovery && (
         <div className="recovery-nudge" role="note">
           <span>
@@ -227,24 +228,17 @@ export function JournalPage() {
   );
 }
 
-function GreetingBanner() {
-  const [g, setG] = useState<Greeting | null>(null);
-  useEffect(() => {
-    api.greeting().then(setG).catch(() => setG(null));
-  }, []);
-  if (!g) return null;
+/** A local greeting and today's status: no network calls, nothing sent anywhere. */
+function GreetingBanner({ written }: { written: boolean | null }) {
+  const { me } = useSession();
   return (
     <div className="greeting">
-      <h1>{g.message}</h1>
-      {g.feelsLike != null && (
-        <span className="muted">
-          Feels like {g.feelsLike}°{g.weatherDescription ? ` · ${g.weatherDescription}` : ''}
-        </span>
-      )}
-      {g.quote && (
-        <p className="quote" style={{ flexBasis: '100%', margin: 0 }}>
-          “{g.quote}”{g.quoteAuthor ? ` — ${g.quoteAuthor}` : ''}
-        </p>
+      <h1>
+        {timeOfDayGreeting(new Date())}
+        {me ? `, ${me.username}` : ''}
+      </h1>
+      {written !== null && (
+        <span className="muted">{written ? "Today's entry is written. You can edit it until midnight." : "You haven't written today yet."}</span>
       )}
     </div>
   );
@@ -326,6 +320,9 @@ function Editor({
   // While set, the editor holds a restored draft: saving uses the version the draft started from,
   // so changes made elsewhere in the meantime are detected (409) instead of silently overwritten.
   const [restored, setRestored] = useState<Draft | null>(draft);
+  // A prompt for a blank page: today's, or the next ones on "Another".
+  const [promptOffset, setPromptOffset] = useState(0);
+  const prompt = promptFor(new Date(), promptOffset);
   // Feelings stay folded away unless the entry already has some.
   const [feelingsOpen, setFeelingsOpen] = useState(feelings.length > 0);
   const [saved, setSaved] = useState(false);
@@ -554,9 +551,20 @@ function Editor({
           setSaved(false);
         }}
       />
+      {content === '' && (
+        <p className="prompt">
+          <span>
+            <span className="muted">Prompt · </span>
+            {prompt}
+          </span>
+          <button type="button" className="ghost" onClick={() => setPromptOffset((o) => o + 1)}>
+            Another
+          </button>
+        </p>
+      )}
       <textarea
         ref={contentRef}
-        placeholder="How was today?"
+        placeholder={prompt}
         aria-label="Entry"
         value={content}
         maxLength={100_000}

@@ -31,7 +31,6 @@ public final class AuthDtos {
             @NotBlank @Size(max = 200) @Pattern(regexp = BASE64_REGEX) String wrappedKey,
             @NotBlank @Size(min = 16, max = 24) @Pattern(regexp = BASE64_REGEX) String wrappedKeyIv,
             @Email @Size(max = 254) String email,
-            @Size(max = 100) String city,
             Boolean weeklyReport,
             @Valid RecoveryKey recovery) {
         public boolean wantsWeeklyReport() {
@@ -93,10 +92,9 @@ public final class AuthDtos {
     public record ReauthRequest(@NotBlank @Pattern(regexp = AUTH_KEY_REGEX) String authKey) {
     }
 
-    /** Partial update: null fields are left unchanged; empty strings clear email/city. */
+    /** Partial update: null fields are left unchanged; an empty string clears the email. */
     public record UpdateProfileRequest(
             @Email @Size(max = 254) String email,
-            @Size(max = 100) String city,
             Boolean weeklyReport) {
     }
 
@@ -105,7 +103,6 @@ public final class AuthDtos {
             String username,
             Set<String> roles,
             String email,
-            String city,
             boolean weeklyReport,
             String wrappedKey,
             String wrappedKeyIv,
@@ -116,8 +113,6 @@ public final class AuthDtos {
     public record AuthResponse(String token, Instant expiresAt, MeResponse user) {
     }
 
-    public record GreetingResponse(String message, Integer feelsLike, String weatherDescription, String quote, String quoteAuthor) {
-    }
 
     public record AdminUserView(UUID id, String username, Set<String> roles, Instant createdAt) {
     }

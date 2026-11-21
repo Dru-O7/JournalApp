@@ -33,7 +33,7 @@ describe.skipIf(!BASE)('end-to-end against a running server', () => {
     const aliceWrapped = await wrapDataKey(await generateDataKey(), ak.kek);
     const su = await call('POST', '/auth/signup', {
       username: `alice_${run}`, authKey: ak.authKey, ...aliceWrapped,
-      email: `alice_${run}@example.com`, city: 'Pune', weeklyReport: true,
+      email: `alice_${run}@example.com`, weeklyReport: true,
     });
     expect(su.status).toBe(201);
     expect(su.raw).not.toContain(alicePw);

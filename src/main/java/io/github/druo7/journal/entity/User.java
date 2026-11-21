@@ -50,8 +50,6 @@ public class User {
     @Column(name = "email_enc", columnDefinition = "text")
     private String emailEnc;
 
-    @Column(name = "city_enc", columnDefinition = "text")
-    private String cityEnc;
 
     @Column(name = "weekly_report", nullable = false)
     private boolean weeklyReport;

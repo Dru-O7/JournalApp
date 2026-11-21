@@ -2,7 +2,6 @@ package io.github.druo7.journal;
 
 import com.jayway.jsonpath.JsonPath;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
-import io.github.druo7.journal.service.ExternalInfoClient;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -342,19 +341,18 @@ class ApiIntegrationTest extends IntegrationTest {
     class DataAtRest {
         @Test
         void databaseHoldsNoReadableAccountDataOrRating() throws Exception {
-            Session s = signup(uniqueName("kim"), "\"email\":\"kim.secret@example.com\",\"city\":\"Reykjavik\",\"weeklyReport\":true");
+            Session s = signup(uniqueName("kim"), "\"email\":\"kim.secret@example.com\",\"weeklyReport\":true");
             createEntry(s, "\"reportRating\":2");
 
             String userRow = jdbc.queryForObject("SELECT row_to_json(u)::text FROM users u WHERE id = ?::uuid", String.class, s.id());
-            assertThat(userRow).doesNotContain("kim.secret").doesNotContain("Reykjavik").doesNotContain(s.authKey());
+            assertThat(userRow).doesNotContain("kim.secret").doesNotContain(s.authKey());
             String entryRow = jdbc.queryForObject("SELECT row_to_json(e)::text FROM journal_entries e WHERE user_id = ?::uuid", String.class, s.id());
             String rating = jdbc.queryForObject("SELECT report_rating_enc FROM journal_entries WHERE user_id = ?::uuid", String.class, s.id());
             assertThat(rating).isNotNull().isNotEqualTo("2").hasSizeGreaterThan(16);
 
             // ...while the owner still sees their own profile in clear
             mvc.perform(as(s, get("/api/v1/me")))
-                    .andExpect(jsonPath("$.email").value("kim.secret@example.com"))
-                    .andExpect(jsonPath("$.city").value("Reykjavik"));
+                    .andExpect(jsonPath("$.email").value("kim.secret@example.com"));
         }
 
         @Test
@@ -444,22 +442,6 @@ class ApiIntegrationTest extends IntegrationTest {
             mvc.perform(as(s, get("/api/v1/me"))).andExpect(status().isUnauthorized());
         }
 
-        @Test
-        void greetingDegradesWhenExternalApisFail() throws Exception {
-            Session s = signup("rob");
-            when(externalInfoClient.weather(anyString())).thenReturn(null);
-            when(externalInfoClient.quote()).thenReturn(null);
-            mvc.perform(as(s, get("/api/v1/me/greeting")))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.message").value("Hi " + s.username()))
-                    .andExpect(jsonPath("$.feelsLike").doesNotExist());
-
-            when(externalInfoClient.weather("New Delhi")).thenReturn(new ExternalInfoClient.WeatherInfo(31, "Haze"));
-            when(externalInfoClient.quote()).thenReturn(new ExternalInfoClient.QuoteInfo("q", "a"));
-            mvc.perform(as(s, get("/api/v1/me/greeting")))
-                    .andExpect(jsonPath("$.feelsLike").value(31))
-                    .andExpect(jsonPath("$.quote").value("q"));
-        }
     }
 
     // ---------- admin ----------
@@ -545,14 +527,14 @@ class ApiIntegrationTest extends IntegrationTest {
         void adminSeesOnlyAccountMetadata() throws Exception {
             Session admin = signup("root");
             makeAdmin(admin);
-            signup(uniqueName("tara"), "\"email\":\"tara@example.com\",\"city\":\"Oslo\"");
+            signup(uniqueName("tara"), "\"email\":\"tara@example.com\"");
             String json = mvc.perform(as(admin, get("/api/v1/admin/users")))
                     .andExpect(status().isOk())
                     .andReturn().getResponse().getContentAsString();
             List<Map<String, Object>> items = JsonPath.read(json, "$.items");
             assertThat(items).isNotEmpty();
             assertThat(items).allSatisfy(u -> assertThat(u.keySet()).containsExactlyInAnyOrder("id", "username", "roles", "createdAt"));
-            assertThat(json).doesNotContain("tara@example.com").doesNotContain("Oslo");
+            assertThat(json).doesNotContain("tara@example.com");
         }
 
         @Test

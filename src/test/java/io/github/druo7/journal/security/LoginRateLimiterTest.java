@@ -32,7 +32,6 @@ class LoginRateLimiterTest {
     private final MutableClock clock = new MutableClock();
     private final LoginRateLimiter limiter = new LoginRateLimiter(new AppProperties(
             new AppProperties.Jwt("x", Duration.ofMinutes(1), "i"), "k", new AppProperties.Cors(List.of()),
-            new AppProperties.Weather("u", "", "c"), new AppProperties.Quote("q"),
             new AppProperties.LoginRateLimit(3, 5, Duration.ofMinutes(15))), clock);
 
     @Test

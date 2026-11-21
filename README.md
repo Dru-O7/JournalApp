@@ -35,7 +35,8 @@ This README is the developer guide: what the app does, how it is put together, a
   **Mood** (each day coloured by its rating).
 - **Insights.** Charts of your mood over the last 30 days, 90 days or year: 7-day average, how your days
   went, the best weekday, and your most frequent feelings. Computed in the browser.
-- **Greeting.** A greeting with the local weather and a daily stoic quote.
+- **Greeting and prompts.** A local "Good evening, name" with today's status, and a daily writing prompt on a
+  blank page (with *Another*). Built into the app: no network calls.
 - **Weekly mood email** (opt-in). Every Sunday: how many days you rated, your average, and how the ratings
   were spread.
 - **No lost writing.** Unsaved changes are kept as an encrypted draft in the browser and restored after a
@@ -55,9 +56,8 @@ The server enforces the journal rules as well as the UI:
 
 | Area | Choice |
 |---|---|
-| Backend | Java 17, Spring Boot 4.1 (Web MVC, Security, OAuth2 resource server for JWT, Data JPA, Validation, Actuator, Mail, Cache), Lombok |
+| Backend | Java 17, Spring Boot 4.1 (Web MVC, Security, OAuth2 resource server for JWT, Data JPA, Validation, Actuator, Mail), Lombok |
 | Database | PostgreSQL 15+, schema managed by Flyway |
-| Caching | Caffeine, in memory, for third-party API responses |
 | Scheduling | Spring `@Scheduled` + ShedLock (JDBC) so jobs run on one instance only |
 | API docs | springdoc OpenAPI / Swagger UI (local profile only) |
 | Frontend | React 19, React Router 7 (data router), TypeScript 6, Vite 8, Web Crypto API |
@@ -97,8 +97,7 @@ cd frontend && npm install && npm run dev
 Open http://localhost:5173 and create an account. Swagger UI (local profile only):
 http://localhost:8081/swagger-ui/index.html
 
-Weather is optional locally. Without `app.weather.api-key` the greeting just leaves the weather out. Email is
-skipped (with a log line) when no SMTP host is set.
+Email is skipped (with a log line) when no SMTP host is set. The app calls no third-party services.
 
 ---
 
@@ -118,7 +117,7 @@ JournalApp/
 │   ├── repository/                 Spring Data JPA repositories
 │   ├── scheduler/WeeklyReportJob   Sunday mood email
 │   ├── security/                   JWT issuing/verification, token→user mapping, login rate limiter
-│   └── service/                    Business logic: users, entries, greeting, email, external APIs
+│   └── service/                    Business logic: users, entries, email
 ├── src/main/resources/
 │   ├── application.yml             Production-safe defaults; secrets come from env vars
 │   ├── application-local.example.yml  Template for local dev (copy to application-local.yml)
@@ -153,7 +152,7 @@ Browser (React)                                     Server (Spring Boot)        
 password ─▶ deriveKeys ─▶ authKey ── login ───────▶ bcrypt check ─▶ JWT ◀──────────────── users
                      └─▶ KEK ─▶ unwrap data key (stays in memory)
 entry text ─▶ AES-GCM(data key) ─▶ ciphertext ─────▶ stores as-is (never decrypts) ────────▶ journal_entries
-                                                    email/city/opt-in rating ─▶ DataCipher ▶ *_enc columns
+                                                    email / opt-in rating ─▶ DataCipher ▶ *_enc columns
 ```
 
 ### Backend
@@ -167,16 +166,12 @@ returns `404`, never someone else's data.
 | `config/SecurityConfig` | Stateless security chain: public signup/login/health, `ADMIN` for `/admin/**`, everything else authenticated, anything unknown denied. bcrypt(12). CORS only if origins are configured. |
 | `config/AppProperties` | Typed, validated `app.*` settings. Startup fails if a required one is missing. |
 | `config/RequestSizeLimitFilter` | Rejects bodies over 512 KB before parsing, including chunked bodies. |
-| `config/CacheConfig` | Caffeine caches `weather` (5 min, per city) and `quote` (24 h). `app.cache.enabled=false` turns caching off (tests). |
-| `config/HashedKeyGenerator` | Weather cache key = SHA-256 of the city, so city names are not kept as keys. |
-| `config/HttpClientConfig` | `RestClient` for third-party APIs with short timeouts (2 s connect, 3 s read). |
 | `config/SchedulingConfig` | Enables `@Scheduled` + ShedLock. `app.scheduling.enabled=false` turns it off (tests). |
 | `security/JwtService` | Issues and verifies HS256 tokens: subject = user id, `tv` claim = token version, issuer checked. |
 | `security/TokenAuthenticationConverter` | Loads the user on every request. Roles come from the DB, not the token, and a stale `tv` → `401`. |
 | `security/LoginRateLimiter` | In-memory fixed window on failed logins per username and per IP. |
 | `service/UserService` | Signup, login (constant-time for unknown users), profile, credential change, logout-everywhere, account deletion, admin listing. |
 | `service/JournalEntryService` | Create/update/list/get entries, enforcing one-per-day and lock times. Activity dates. Opt-in rating copy. |
-| `service/GreetingService` + `ExternalInfoClient` | Greeting with weatherstack weather and a stoic quote. Best effort: failures just leave parts out. |
 | `scheduler/WeeklyReportJob` | Sunday email to opted-in users. One user's failure doesn't stop the rest. |
 | `exception/GlobalExceptionHandler` | Maps exceptions to `application/problem+json`. Validation errors include an `errors` map; unexpected errors are a generic `500`. |
 
@@ -217,7 +212,7 @@ The data key, password and decrypted entries are never written to storage.
 | Unsaved draft (browser only) | Only the owner | Same data key, bound to the user id |
 | Recovery code | Nobody | Never sent. The server stores `bcrypt(recoveryAuthKey)` and the data key wrapped by a key derived from the code |
 | Password | Nobody | Never sent. The browser sends a derived *auth key*; the server stores `bcrypt(authKey)` |
-| Email, city | The running application (to send email / fetch weather) | AES-256-GCM at rest with the server key `APP_DATA_KEY`. A database dump alone reveals nothing |
+| Email | The running application (to send the weekly email) | AES-256-GCM at rest with the server key `APP_DATA_KEY`. A database dump alone reveals nothing |
 | Day rating (1–5) for the weekly email | The running application, **only if the user opts in** | Server-key encrypted copy. Deleted when the user opts out |
 | Username, roles, timestamps, which days have entries | Admins / operators | Plaintext (needed for login, administration and the heatmap) |
 
@@ -337,12 +332,15 @@ Other protections:
 - There is deliberately no import: the server never creates entries for past days. See the note in
   [Common changes](#common-changes) before adding one.
 
-### Greeting
-- `GET /me/greeting` combines the username, the weather for the user's city (default `New Delhi`) from
-  weatherstack, and a quote from `stoic.tekloon.net`. Quote text is cleaned of trailing `@handles`/`#tags`.
-- Responses are cached in memory: weather 5 minutes per city, quote 24 hours (so it really is a daily quote).
-  Without the cache each page load would use up the weatherstack quota. Failures return `null` parts, never
-  an error.
+### Greeting and writing prompts
+- The journal page greets by local time of day ("Good morning / afternoon / evening, name") and says whether
+  today's entry is written. Everything comes from data the page already has; there is no greeting endpoint.
+- [prompts.ts](frontend/src/prompts.ts) holds the prompt list. The prompt is picked from the local date, so
+  it is the same all day on every device, and *Another* steps through the list. It shows above an empty entry
+  and as the text box's placeholder.
+- An earlier version showed weather (weatherstack) and a stoic quote. They were removed: they needed the
+  server to keep a readable city, sent it to a third party, and were the only reason for the cache, the
+  outbound HTTP client and three settings. `V5__drop_city.sql` drops the city column.
 
 ### Weekly email
 - `WeeklyReportJob` runs on `app.weekly-report.cron` (default Sundays 09:00) in `REPORT_ZONE`, under a
@@ -356,7 +354,7 @@ Other protections:
 
 | Table | Purpose | Notable columns |
 |---|---|---|
-| `users` | Accounts | `username` (unique, case-insensitive), `auth_hash` (bcrypt), `wrapped_key` + `wrapped_key_iv`, `recovery_auth_hash` + `recovery_wrapped_key` + `recovery_wrapped_key_iv` (all or none), `kdf_version`, `email_enc`, `city_enc`, `weekly_report`, `token_version`, `version` |
+| `users` | Accounts | `username` (unique, case-insensitive), `auth_hash` (bcrypt), `wrapped_key` + `wrapped_key_iv`, `recovery_auth_hash` + `recovery_wrapped_key` + `recovery_wrapped_key_iv` (all or none), `kdf_version`, `email_enc`, `weekly_report`, `token_version`, `version` |
 | `user_roles` | `USER` / `ADMIN` | Cascades on user delete |
 | `journal_entries` | Entries | `ciphertext` (≤ 200,000 chars), `iv`, `enc_version`, `report_rating_enc`, `entry_date`, `locks_at`, `version`; `UNIQUE (user_id, entry_date)` |
 | `shedlock` | Scheduler lock | |
@@ -366,6 +364,7 @@ Migrations live in [src/main/resources/db/migration](src/main/resources/db/migra
 - `V2__daily_entries.sql`: one entry per day and lock times.
 - `V3__mood_rating.sql`: the named sentiment becomes a 1–5 rating (`report_rating_enc`).
 - `V4__recovery_code.sql`: optional recovery-code columns.
+- `V5__drop_city.sql`: removes the city (the weather greeting is gone).
 
 Rules:
 - **Never edit a migration that has been applied.** Flyway checks checksums and the app won't start. Add a
@@ -384,16 +383,15 @@ validation failures).
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/auth/signup` | Create account (`username`, client-derived `authKey`, `wrappedKey`, `wrappedKeyIv`, optional `email`, `city`, `weeklyReport`, `recovery: { authKey, wrappedKey, wrappedKeyIv }`) |
+| POST | `/auth/signup` | Create account (`username`, client-derived `authKey`, `wrappedKey`, `wrappedKeyIv`, optional `email`, `weeklyReport`, `recovery: { authKey, wrappedKey, wrappedKeyIv }`) |
 | POST | `/auth/login` | `{ username, authKey }` → JWT + profile (incl. wrapped data key). `429` when rate limited |
 | POST | `/auth/recovery/start` | `{ username, recoveryAuthKey }` → `{ recoveryWrappedKey, recoveryWrappedKeyIv }`. `401` / `429` like login |
 | POST | `/auth/recovery/complete` | `{ username, recoveryAuthKey, newAuthKey, newWrappedKey, newWrappedKeyIv, newRecovery }` → JWT + profile. Revokes all other tokens |
 | PUT | `/me/recovery` | `{ currentAuthKey, recovery }`: set up or replace the recovery code |
-| GET / PATCH | `/me` | Own profile / update email, city, weekly-report opt-in (opting out deletes stored ratings) |
+| GET / PATCH | `/me` | Own profile / update email, weekly-report opt-in (opting out deletes stored ratings) |
 | PUT | `/me/credentials` | Change username and/or password (re-wrapped key). Revokes other tokens, returns a new one |
 | POST | `/me/logout-everywhere` | Revoke all tokens |
 | DELETE | `/me` | Delete account and all entries (body: current `authKey`) |
-| GET | `/me/greeting` | Greeting with weather and quote (best effort) |
 | GET | `/entries?page=&size=` | Own entries, newest day first. `size` 1–100. Each has `entryDate`, `locksAt`, `editable`, `version` |
 | POST | `/entries` | Create today's entry: `{ id, timeZone, ciphertext, iv, reportRating? }`. `409` if today's exists |
 | GET / PUT | `/entries/{id}` | Own entry. `PUT { ciphertext, iv, reportRating?, version }`: `409` if stale, `403` once the day has ended |
@@ -416,10 +414,8 @@ All secrets come from environment variables. The app refuses to start if a requi
 | `DB_POOL_SIZE` | no | Hikari pool size (default 10) |
 | `JWT_SECRET` | yes | Base64, ≥ 32 bytes (`openssl rand -base64 32`). Rotating it signs everyone out |
 | `JWT_TTL` | no | Token lifetime (default `60m`) |
-| `APP_DATA_KEY` | yes | Base64, exactly 32 bytes. **Losing it makes stored emails, cities and ratings unreadable; back it up** |
+| `APP_DATA_KEY` | yes | Base64, exactly 32 bytes. **Losing it makes stored emails and ratings unreadable; back it up** |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | no | SMTP for the weekly email; skipped if unset |
-| `WEATHER_API_KEY`, `WEATHER_BASE_URL` | no | weatherstack. Default URL is HTTPS; weatherstack's free plan may require `http://`, which exposes the key in transit |
-| `QUOTE_URL` | no | Quote source (default `https://stoic.tekloon.net/stoic-quote`) |
 | `CORS_ALLOWED_ORIGINS` | no | Only if the frontend is served from a different origin |
 | `REPORT_ZONE` | no | Time zone for the weekly email (default `UTC`) |
 | `PORT` | no | HTTP port (default 8081) |
@@ -430,16 +426,14 @@ Set these in YAML; [AppProperties](src/main/java/io/github/druo7/journal/config/
 
 | Property | Default | Notes |
 |---|---|---|
-| `app.weather.default-city` | `New Delhi` | Used when the user has no city |
 | `app.login-rate-limit.max-attempts-per-username` / `-per-ip` / `window` | 10 / 50 / 15m | Failed logins before `429` |
 | `app.weekly-report.cron` | `0 0 9 * * SUN` | Spring cron |
-| `app.cache.enabled` | `true` | `false` disables caching (tests) |
 | `app.scheduling.enabled` | `true` | `false` disables scheduled jobs (tests) |
 
 Profiles:
 - **default**: production-safe. Swagger off, error details hidden.
 - **`local`**: your `application-local.yml`. Swagger on.
-- **`test`**: fixed test keys, cache and scheduling off.
+- **`test`**: fixed test keys, scheduling off.
 
 ---
 
@@ -459,7 +453,7 @@ E2E_BASE_URL=http://localhost:8081 npx vitest run src/e2e.test.ts
 
 - Integration tests extend [IntegrationTest](src/test/java/io/github/druo7/journal/IntegrationTest.java). It
   starts one embedded Postgres, applies the Flyway migrations, truncates tables before each test, and mocks
-  `ExternalInfoClient` and `EmailService`.
+  `EmailService`.
 - [ApiIntegrationTest](src/test/java/io/github/druo7/journal/ApiIntegrationTest.java) covers auth, entries,
   data at rest, account lifecycle and admin, in nested groups.
 - The embedded Postgres binaries in `pom.xml` cover **macOS arm64** and **Linux amd64**. On another platform
@@ -479,11 +473,10 @@ E2E_BASE_URL=http://localhost:8081 npx vitest run src/e2e.test.ts
 4. The built `index.html` has a strict CSP in a `<meta>` tag, but browsers ignore `frame-ancestors` there. Have
    the web server add `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY` to the
    page response to block clickjacking.
-5. Health checks: `/actuator/health/liveness` and `/actuator/health/readiness`. Mail and weather don't affect
-   health.
+5. Health checks: `/actuator/health/liveness` and `/actuator/health/readiness`. Mail doesn't affect health.
 
-The login rate limiter and the cache are per instance. That's fine for one instance; with several, move them
-to a shared store. The weekly job is already safe to run on several instances (ShedLock).
+The login rate limiter is per instance. That's fine for one instance; with several, move it to a shared
+store. The weekly job is already safe to run on several instances (ShedLock).
 
 ### Creating the first admin
 
@@ -528,7 +521,6 @@ Further admins can be created from the Admin page.
 | `psql` asks for your macOS username's password | `psql` defaults to your OS user; pass `-U postgres` (or your role) |
 | Flyway `checksum mismatch` | An applied migration was edited. Restore it and add a new migration (locally you can also recreate the database) |
 | `app.jwt.secret must decode to at least 32 bytes` / `app.data-key must decode to exactly 32 bytes` | Generate values with `openssl rand -base64 32` |
-| Greeting shows no weather | No `WEATHER_API_KEY`, quota used up, or the plan requires `http://` (see Configuration) |
 | Journal asks for the password after a reload | Expected: the data key is never stored, only kept in memory |
 | Forgot password and no recovery code | The entries cannot be recovered by anyone; that is the cost of end-to-end encryption |
 | `./mvnw verify` fails to start the embedded database | Your platform's binaries aren't in `pom.xml` (see Testing) |

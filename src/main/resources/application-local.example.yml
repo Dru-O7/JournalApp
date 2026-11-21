@@ -11,8 +11,6 @@ app:
     secret: REPLACE_WITH_openssl_rand_base64_32
   data-key: REPLACE_WITH_openssl_rand_base64_32
   # The Vite dev server proxies /api, so CORS is not needed locally.
-  weather:
-    api-key: ""
 
 springdoc:
   api-docs:

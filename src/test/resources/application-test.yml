@@ -3,8 +3,6 @@ app:
   jwt:
     secret: dGVzdC1vbmx5LWp3dC1zZWNyZXQtMzItYnl0ZXMhISE=
   data-key: dGVzdC1vbmx5LWRhdGEta2V5LTMyLWJ5dGVzLW9rISE=
-  cache:
-    enabled: false
   scheduling:
     enabled: false
   login-rate-limit:

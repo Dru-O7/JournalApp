@@ -49,7 +49,6 @@ export function SignupPage() {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [email, setEmail] = useState('');
-  const [city, setCity] = useState('');
   const [weeklyReport, setWeeklyReport] = useState(false);
   const [understood, setUnderstood] = useState(false);
   const { busy, error, run } = useAction();
@@ -63,7 +62,7 @@ export function SignupPage() {
     if (problem) return fail('su-password', problem);
     if (password !== confirm) return fail('su-confirm', 'Passwords do not match.');
     if (weeklyReport && !email.trim()) return fail('su-email', 'Add an email address for the weekly mood email, or turn it off below.');
-    run(() => signup({ username: username.trim(), password, email, city, weeklyReport }));
+    run(() => signup({ username: username.trim(), password, email, weeklyReport }));
   };
 
   return (
@@ -103,14 +102,15 @@ export function SignupPage() {
             error={errorFor('su-password')}
           />
           <PasswordField id="su-confirm" label="Confirm password" value={confirm} onChange={setConfirm} autoComplete="new-password" error={errorFor('su-confirm')} />
-          <TextField id="su-email" type="email" label="Email (optional)" value={email} onChange={setEmail} autoComplete="email" error={errorFor('su-email')} />
           <TextField
-            id="su-city"
-            label="City for the weather greeting (optional)"
-            value={city}
-            onChange={setCity}
-            maxLength={100}
-            hint="Email and city are stored encrypted; the server uses them only for email and weather."
+            id="su-email"
+            type="email"
+            label="Email (optional)"
+            value={email}
+            onChange={setEmail}
+            autoComplete="email"
+            hint="Stored encrypted; used only for the weekly email."
+            error={errorFor('su-email')}
           />
           <div className="field">
             <label className="check">

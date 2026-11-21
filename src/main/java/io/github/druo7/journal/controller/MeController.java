@@ -5,7 +5,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import io.github.druo7.journal.dto.AuthDtos.*;
 import io.github.druo7.journal.security.AuthenticatedUser;
-import io.github.druo7.journal.service.GreetingService;
 import io.github.druo7.journal.service.UserService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -14,14 +13,12 @@ import org.springframework.web.bind.annotation.*;
 /** The signed-in user's own account. There is no way to address another user's account here. */
 @RestController
 @RequestMapping("/api/v1/me")
-@Tag(name = "Account", description = "Profile, credentials, greeting, account deletion")
+@Tag(name = "Account", description = "Profile, credentials, recovery, account deletion")
 public class MeController {
     private final UserService userService;
-    private final GreetingService greetingService;
 
-    public MeController(UserService userService, GreetingService greetingService) {
+    public MeController(UserService userService) {
         this.userService = userService;
-        this.greetingService = greetingService;
     }
 
     @GetMapping
@@ -59,8 +56,4 @@ public class MeController {
         userService.deleteAccount(me.id(), req, http.getRemoteAddr());
     }
 
-    @GetMapping("/greeting")
-    public GreetingResponse greeting(@AuthenticationPrincipal AuthenticatedUser me) {
-        return greetingService.greet(me.id());
-    }
 }

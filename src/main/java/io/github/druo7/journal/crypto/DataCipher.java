@@ -14,7 +14,7 @@ import java.util.Base64;
 
 /**
  * Server-side AES-256-GCM encryption for account fields the server itself must be able to read
- * (email for the weekly report, city for the weather greeting, opted-in day rating for the report).
+ * (the email address and the opted-in day rating, both for the weekly report).
  * Protects against anyone with database access only; journal text never passes through here,
  * it is encrypted in the browser.
  *

@@ -27,7 +27,6 @@ export function SettingsPage() {
 function ProfileCard() {
   const { me, setMe } = useSession();
   const [email, setEmail] = useState(me?.email ?? '');
-  const [city, setCity] = useState(me?.city ?? '');
   const [weeklyReport, setWeeklyReport] = useState(me?.weeklyReport ?? false);
   const [ok, setOk] = useState<string | null>(null);
   const { busy, error, run } = useAction();
@@ -40,7 +39,7 @@ function ProfileCard() {
     if (weeklyReport && !email.trim()) return fail('p-email', 'Add an email address for the weekly mood email, or turn it off below.');
     const turningOff = me?.weeklyReport && !weeklyReport;
     run(async () => {
-      setMe(await api.updateProfile({ email, city, weeklyReport }));
+      setMe(await api.updateProfile({ email, weeklyReport }));
       setOk(turningOff ? 'Saved. Ratings previously shared for the weekly email were deleted.' : 'Saved.');
     });
   };
@@ -48,11 +47,10 @@ function ProfileCard() {
   return (
     <form className="card" onSubmit={submit} onChange={clear}>
       <h2>Profile</h2>
-      <p className="muted small">Stored encrypted. Used only to send your weekly email and show local weather.</p>
+      <p className="muted small">Stored encrypted. Used only to send your weekly email.</p>
       <Alert>{error}</Alert>
       <Alert kind="ok">{ok}</Alert>
       <TextField id="p-email" type="email" label="Email" value={email} onChange={setEmail} autoComplete="email" error={errorFor('p-email')} />
-      <TextField id="p-city" label="City" value={city} onChange={setCity} maxLength={100} />
       <div className="field">
         <label className="check">
           <input type="checkbox" checked={weeklyReport} onChange={(e) => setWeeklyReport(e.target.checked)} />

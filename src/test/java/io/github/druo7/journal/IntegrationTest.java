@@ -2,7 +2,6 @@ package io.github.druo7.journal;
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import io.github.druo7.journal.service.EmailService;
-import io.github.druo7.journal.service.ExternalInfoClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -19,7 +18,7 @@ import java.io.UncheckedIOException;
 
 /**
  * Full application context against a real PostgreSQL (embedded binaries, no Docker needed), with
- * Flyway migrations applied. Third-party HTTP and SMTP are mocked.
+ * Flyway migrations applied. SMTP is mocked.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -47,9 +46,6 @@ public abstract class IntegrationTest {
 
     @Autowired
     protected JdbcTemplate jdbc;
-
-    @MockitoBean
-    protected ExternalInfoClient externalInfoClient;
 
     @MockitoBean
     protected EmailService emailService;

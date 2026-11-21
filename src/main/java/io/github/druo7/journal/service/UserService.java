@@ -25,7 +25,6 @@ import java.util.stream.Collectors;
 @Service
 public class UserService {
     public static final String EMAIL_FIELD = "users.email";
-    public static final String CITY_FIELD = "users.city";
 
     private final UserRepository users;
     private final JournalEntryRepository entries;
@@ -55,7 +54,6 @@ public class UserService {
             throw ApiException.badRequest("The weekly report needs an email address");
         }
         user.setEmailEnc(cipher.encrypt(email, EMAIL_FIELD));
-        user.setCityEnc(cipher.encrypt(blankToNull(req.city()), CITY_FIELD));
         user.setWeeklyReport(req.wantsWeeklyReport());
         if (req.recovery() != null) {
             setRecovery(user, req.recovery());
@@ -104,9 +102,6 @@ public class UserService {
         User user = load(userId);
         if (req.email() != null) {
             user.setEmailEnc(cipher.encrypt(blankToNull(req.email()), EMAIL_FIELD));
-        }
-        if (req.city() != null) {
-            user.setCityEnc(cipher.encrypt(blankToNull(req.city()), CITY_FIELD));
         }
         if (req.weeklyReport() != null) {
             if (!req.weeklyReport() && user.isWeeklyReport()) {
@@ -232,7 +227,7 @@ public class UserService {
 
     MeResponse toMe(User u) {
         return new MeResponse(u.getId(), u.getUsername(), roleNames(u.getRoles()),
-                cipher.decrypt(u.getEmailEnc(), EMAIL_FIELD), cipher.decrypt(u.getCityEnc(), CITY_FIELD),
+                cipher.decrypt(u.getEmailEnc(), EMAIL_FIELD),
                 u.isWeeklyReport(), u.getWrappedKey(), u.getWrappedKeyIv(), u.getKdfVersion(), u.hasRecovery());
     }
 

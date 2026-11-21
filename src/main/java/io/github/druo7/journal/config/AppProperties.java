@@ -19,11 +19,9 @@ import java.util.List;
 @ConfigurationProperties(prefix = "app")
 public record AppProperties(
         @Valid @NotNull Jwt jwt,
-        /* Base64-encoded 256-bit key used to encrypt account data (email, city) at rest. */
+        /* Base64-encoded 256-bit key used to encrypt account data (email, opted-in ratings) at rest. */
         @NotBlank String dataKey,
         @Valid @NotNull Cors cors,
-        @Valid @NotNull Weather weather,
-        @Valid @NotNull Quote quote,
         @Valid @NotNull LoginRateLimit loginRateLimit
 ) {
     public record Jwt(
@@ -34,16 +32,6 @@ public record AppProperties(
     }
 
     public record Cors(@DefaultValue List<String> allowedOrigins) {
-    }
-
-    public record Weather(
-            @DefaultValue("https://api.weatherstack.com/current") String baseUrl,
-            /* Optional; when blank the greeting is returned without weather. */
-            @DefaultValue("") String apiKey,
-            @DefaultValue("New Delhi") String defaultCity) {
-    }
-
-    public record Quote(@DefaultValue("https://stoic.tekloon.net/stoic-quote") String url) {
     }
 
     public record LoginRateLimit(
