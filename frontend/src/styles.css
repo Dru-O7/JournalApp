@@ -302,3 +302,7 @@ dialog.confirm p { margin: 0 0 1.1rem; }
 .chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .chips button { padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.8rem; }
 .chips button[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+
+/* A draft restored after a reload */
+.draft-note { display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem 0.75rem; padding: 0.5rem 0.75rem; border-radius: 8px; background: var(--accent-soft); font-size: 0.88rem; }
+.draft-note span { flex: 1; min-width: 12rem; }

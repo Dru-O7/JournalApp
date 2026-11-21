@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSession } from '../session';
 import { Alert, LockIcon, PasswordField, useAction } from './ui';
+import { clearDraft } from '../drafts';
 
 /**
  * Shown when the session token expires or is revoked while the journal is open. The page underneath
@@ -41,7 +42,11 @@ export function ReauthDialog() {
             {busy ? 'Signing in…' : 'Continue'}
           </button>
           <span className="spacer" />
-          <button type="button" className="ghost" onClick={() => logout()}>
+          <button type="button" className="ghost" onClick={() => {
+              clearDraft();
+              logout();
+            }}
+          >
             Sign out and discard
           </button>
         </div>

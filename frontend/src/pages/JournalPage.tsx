@@ -8,6 +8,8 @@ import { Alert, errorMessage, LockIcon, useAction, usePageTitle } from '../compo
 import { ActivityHeatmap } from '../components/ActivityHeatmap';
 import { localIso } from '../activity';
 import { confirmDiscard, setUnsaved } from '../unsaved';
+import { clearDraft, loadDraft, saveDraft, setDraftUser, type Draft } from '../drafts';
+import { confirmDialog } from '../components/ConfirmDialog';
 
 /**
  * A daily journal: one entry per day. Today's entry can be edited until midnight; every earlier
@@ -37,7 +39,7 @@ function toEntry(r: EntryRecord, plain: EntryPlaintext | null): Entry {
 }
 
 export function JournalPage() {
-  const { dataKey } = useSession();
+  const { dataKey, me } = useSession();
   usePageTitle('Entries');
   const [entries, setEntries] = useState<Entry[]>([]);
   const [page, setPage] = useState(0);
@@ -50,9 +52,12 @@ export function JournalPage() {
   const [activityKey, setActivityKey] = useState(0); // refetch the heatmap after writing
   // Where keyboard focus goes back to when the open entry is closed.
   const returnFocusTo = useRef<string | null>(null);
+  // An unsaved draft found after a reload; handed to the editor once, then forgotten.
+  const [draft, setDraft] = useState<Draft | null>(null);
   const open = async (id: string | null) => {
     if (id === selected || !(await confirmDiscard())) return;
     if (id === null) returnFocusTo.current = selected;
+    setDraft(null);
     setSelected(id);
     setEditorKey((k) => k + 1);
   };
@@ -104,6 +109,26 @@ export function JournalPage() {
   useEffect(() => {
     load(0);
   }, [load]);
+
+  // After the first page of entries loads, reopen any unsaved draft left by a reload or closed tab.
+  const draftChecked = useRef(false);
+  useEffect(() => {
+    if (draftChecked.current || loading || loadError || !me || !dataKey) return;
+    draftChecked.current = true;
+    setDraftUser(me.id);
+    loadDraft(dataKey, me.id).then((d) => {
+      if (!d) return;
+      const target = d.entryId ? entries.find((e) => e.id === d.entryId) : undefined;
+      // A draft from a day that has ended, or for an entry that is gone or locked, can no longer be saved.
+      if (d.day !== localIso(new Date()) || (d.entryId && (!target || !isEditable(target) || !target.plain))) {
+        clearDraft(me.id);
+        return;
+      }
+      setDraft(d);
+      setSelected(d.entryId ?? NEW);
+      setEditorKey((k) => k + 1);
+    });
+  }, [loading, loadError, me, dataKey, entries]);
 
   const todayIso = localIso(new Date());
   const todays = entries.find((e) => e.entryDate === todayIso) ?? null;
@@ -186,7 +211,7 @@ export function JournalPage() {
             <ReadOnlyEntry key={editorKey} entry={current} onClose={() => open(null)} />
           )}
           {selected !== null && (selected === NEW || (current && isEditable(current) && current.plain !== null)) && (
-            <Editor key={editorKey} entry={current} onSaved={onSaved} onStale={onStale} onClose={() => open(null)} />
+            <Editor key={editorKey} entry={current} draft={draft} onSaved={onSaved} onStale={onStale} onClose={() => open(null)} />
           )}
         </section>
       </div>
@@ -273,20 +298,26 @@ function MoodSummary({ plain }: { plain: EntryPlaintext }) {
 
 function Editor({
   entry,
+  draft,
   onSaved,
   onStale,
   onClose,
 }: {
   entry: Entry | null; // null = writing today's entry
+  draft: Draft | null; // unsaved writing restored after a reload
   onSaved: (e: Entry) => void;
   onStale: () => void;
   onClose: () => void;
 }) {
   const { dataKey, me } = useSession();
-  const [title, setTitle] = useState(entry?.plain?.title ?? '');
-  const [content, setContent] = useState(entry?.plain?.content ?? '');
-  const [rating, setRating] = useState<Rating | null>(entry?.plain?.rating ?? null);
-  const [feelings, setFeelings] = useState<string[]>(entry?.plain?.feelings ?? []);
+  const start = draft?.plain ?? entry?.plain;
+  const [title, setTitle] = useState(start?.title ?? '');
+  const [content, setContent] = useState(start?.content ?? '');
+  const [rating, setRating] = useState<Rating | null>(start?.rating ?? null);
+  const [feelings, setFeelings] = useState<string[]>(start?.feelings ?? []);
+  // While set, the editor holds a restored draft: saving uses the version the draft started from,
+  // so changes made elsewhere in the meantime are detected (409) instead of silently overwritten.
+  const [restored, setRestored] = useState<Draft | null>(draft);
   // Feelings stay folded away unless the entry already has some.
   const [feelingsOpen, setFeelingsOpen] = useState(feelings.length > 0);
   const [saved, setSaved] = useState(false);
@@ -310,14 +341,61 @@ function Editor({
       : title !== (entry.plain?.title ?? '') || content !== (entry.plain?.content ?? '') || rating !== (entry.plain?.rating ?? null)
         || feelings.join() !== (entry.plain?.feelings ?? []).join();
 
-  // Guard unsaved writing against in-app navigation (incl. Back), tab close/reload, and day switches.
+  const baseVersion = restored?.entryId ? (restored.version ?? undefined) : entry?.version;
+
+  // Unsaved writing is kept as an encrypted draft in this browser, so a reload or closed tab loses
+  // nothing. The browser's own leave-page prompt is only needed in the moment before it is stored.
+  const changes = useRef(0);
+  const stored = useRef(0);
+  useEffect(() => {
+    if (!me || !dataKey) return;
+    if (!dirty) {
+      clearDraft(me.id);
+      stored.current = ++changes.current;
+      return;
+    }
+    const n = ++changes.current;
+    const t = setTimeout(() => {
+      saveDraft(dataKey, me.id, {
+        entryId: entry?.id ?? null,
+        version: baseVersion ?? null,
+        day: entry?.entryDate ?? localIso(new Date()),
+        plain: { title, content, rating, feelings },
+      }).then(() => {
+        if (n === changes.current) stored.current = n;
+      });
+    }, 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run on every edit
+  }, [dirty, title, content, rating, feelings]);
+
+  // In-app navigation and day switches ask with an in-app dialog (unsaved.ts); a reload only warns if
+  // the latest change has not reached the draft yet.
   useEffect(() => {
     setUnsaved(dirty);
     if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    const warn = (e: BeforeUnloadEvent) => {
+      if (stored.current !== changes.current) e.preventDefault();
+    };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
+
+  const discardDraft = async () => {
+    const ok = await confirmDialog({
+      title: 'Discard the restored draft?',
+      message: entry ? 'Your entry goes back to how it was last saved.' : 'The unsaved writing will be deleted.',
+      confirmLabel: 'Discard draft',
+      cancelLabel: 'Keep it',
+      danger: true,
+    });
+    if (!ok) return;
+    setTitle(entry?.plain?.title ?? '');
+    setContent(entry?.plain?.content ?? '');
+    setRating(entry?.plain?.rating ?? null);
+    setFeelings(entry?.plain?.feelings ?? []);
+    setRestored(null);
+  };
   useEffect(() => () => setUnsaved(false), []);
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
   // Ask once per blocked navigation, even if the blocker re-renders while the dialog is open.
@@ -359,13 +437,14 @@ function Editor({
       const { ciphertext, iv } = await encryptEntry(dataKey!, id, plain);
       // Only the day rating is shared with the server, and only if the user opted in to the weekly email.
       const reportRating = me?.weeklyReport ? rating : null;
-      const version = target?.version ?? entry?.version;
+      const version = target?.version ?? baseVersion;
       try {
         const rec =
           version !== undefined
             ? await api.updateEntry(id, { ciphertext, iv, reportRating, version })
             : await api.createEntry({ id, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', ciphertext, iv, reportRating });
         setConflict(null);
+        setRestored(null);
         onSaved(toEntry(rec, plain));
         setSaved(true);
       } catch (err) {
@@ -398,6 +477,7 @@ function Editor({
     setContent(conflict.plain?.content ?? '');
     setRating(conflict.plain?.rating ?? null);
     setFeelings(conflict.plain?.feelings ?? []);
+    setRestored(null);
     onSaved(conflict); // becomes the editor's baseline, so the form is no longer dirty
     setConflict(null);
     setError(null);
@@ -442,6 +522,17 @@ function Editor({
         </section>
       )}
       {saved && !dirty && <Alert kind="ok">Saved. You can keep editing until midnight.</Alert>}
+      {restored && (
+        <div className="draft-note" role="status">
+          <span>
+            Restored your unsaved draft from{' '}
+            {new Date(restored.savedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}. Save to keep it.
+          </span>
+          <button type="button" className="ghost" onClick={discardDraft}>
+            Discard draft
+          </button>
+        </div>
+      )}
       <input
         ref={titleRef}
         className="title-input"

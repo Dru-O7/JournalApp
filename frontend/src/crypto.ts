@@ -112,24 +112,20 @@ export function unwrapDataKey(w: WrappedKey, kek: CryptoKey, extractable = false
 // ---------- entries ----------
 
 const entryAad = (entryId: string) => enc.encode(`journal-app/entry/v1/${entryId}`);
+const draftAad = (userId: string) => enc.encode(`journal-app/draft/v1/${userId}`);
 
-export async function encryptEntry(dataKey: CryptoKey, entryId: string, entry: EntryPlaintext) {
+async function seal(dataKey: CryptoKey, aad: Uint8Array<ArrayBuffer>, entry: EntryPlaintext) {
   const iv = randomIv();
   const ct = await subtle.encrypt(
-    { name: 'AES-GCM', iv, additionalData: entryAad(entryId) },
+    { name: 'AES-GCM', iv, additionalData: aad },
     dataKey,
     enc.encode(JSON.stringify({ t: entry.title, c: entry.content, r: entry.rating, f: entry.feelings })),
   );
   return { ciphertext: toBase64(ct), iv: toBase64(iv) };
 }
 
-/** Throws if the ciphertext was modified or moved to another entry id. */
-export async function decryptEntry(dataKey: CryptoKey, entryId: string, ciphertext: string, iv: string): Promise<EntryPlaintext> {
-  const pt = await subtle.decrypt(
-    { name: 'AES-GCM', iv: fromBase64(iv), additionalData: entryAad(entryId) },
-    dataKey,
-    fromBase64(ciphertext),
-  );
+async function unseal(dataKey: CryptoKey, aad: Uint8Array<ArrayBuffer>, ciphertext: string, iv: string): Promise<EntryPlaintext> {
+  const pt = await subtle.decrypt({ name: 'AES-GCM', iv: fromBase64(iv), additionalData: aad }, dataKey, fromBase64(ciphertext));
   const o = JSON.parse(dec.decode(pt)) as { t?: unknown; c?: unknown; r?: unknown; f?: unknown };
   return {
     title: typeof o.t === 'string' ? o.t : '',
@@ -137,6 +133,24 @@ export async function decryptEntry(dataKey: CryptoKey, entryId: string, cipherte
     rating: isRating(o.r) ? o.r : null,
     feelings: normaliseFeelings(o.f),
   };
+}
+
+export function encryptEntry(dataKey: CryptoKey, entryId: string, entry: EntryPlaintext) {
+  return seal(dataKey, entryAad(entryId), entry);
+}
+
+/** Throws if the ciphertext was modified or moved to another entry id. */
+export function decryptEntry(dataKey: CryptoKey, entryId: string, ciphertext: string, iv: string): Promise<EntryPlaintext> {
+  return unseal(dataKey, entryAad(entryId), ciphertext, iv);
+}
+
+/** Unsaved editor drafts kept in this browser; bound to the user so they only open for their owner. */
+export function encryptDraft(dataKey: CryptoKey, userId: string, entry: EntryPlaintext) {
+  return seal(dataKey, draftAad(userId), entry);
+}
+
+export function decryptDraft(dataKey: CryptoKey, userId: string, ciphertext: string, iv: string): Promise<EntryPlaintext> {
+  return unseal(dataKey, draftAad(userId), ciphertext, iv);
 }
 
 // ---------- password rules ----------

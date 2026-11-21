@@ -1,4 +1,5 @@
 import { confirmDialog } from './components/ConfirmDialog';
+import { clearDraft } from './drafts';
 
 /**
  * Tracks whether the entry editor holds unsaved writing, so anything that would throw it away
@@ -24,6 +25,9 @@ export async function confirmDiscard(): Promise<boolean> {
     cancelLabel: 'Keep editing',
     danger: true,
   });
-  if (ok) unsaved = false;
+  if (ok) {
+    unsaved = false;
+    clearDraft();
+  }
   return ok;
 }

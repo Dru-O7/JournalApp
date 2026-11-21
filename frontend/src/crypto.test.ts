@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  decryptDraft,
   decryptEntry,
+  encryptDraft,
   deriveKeys,
   encryptEntry,
   generateDataKey,
@@ -116,5 +118,17 @@ describe('password rules', () => {
     expect(passwordProblem('short', 'alice')).not.toBeNull();
     expect(passwordProblem('alice-is-great', 'alice')).not.toBeNull();
     expect(passwordProblem('a long passphrase', 'alice')).toBeNull();
+  });
+});
+
+describe('draft encryption', () => {
+  it('round-trips for its owner only, and cannot pass as an entry', async () => {
+    const dek = await generateDataKey();
+    const plain = { title: 'Half-written', content: 'not saved yet', rating: 3 as const, feelings: ['Tired'] };
+    const d = await encryptDraft(dek, 'user-1', plain);
+    expect(atob(d.ciphertext)).not.toContain('not saved');
+    expect(await decryptDraft(dek, 'user-1', d.ciphertext, d.iv)).toEqual(plain);
+    await expect(decryptDraft(dek, 'user-2', d.ciphertext, d.iv)).rejects.toThrow();
+    await expect(decryptEntry(dek, 'user-1', d.ciphertext, d.iv)).rejects.toThrow();
   });
 });
