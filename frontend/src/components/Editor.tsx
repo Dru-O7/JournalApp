@@ -142,17 +142,24 @@ export function Editor({
   }, [dirty]);
   useEffect(() => () => setUnsaved(false), []);
 
+  // Set when saving hit a 409: today's entry was written or changed elsewhere (another tab or device).
+  const [conflict, setConflict] = useState<Entry | null>(null);
+
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
   // Ask once per blocked navigation, even if the blocker re-renders while the dialog is open.
   const asking = useRef(false);
   useEffect(() => {
     if (blocker.state !== 'blocked' || asking.current) return;
     asking.current = true;
-    confirmDiscard().then((ok) => {
+    (async () => {
+      // Save on the way out; only if that is impossible or fails, ask whether to discard.
+      const saved = !blank && !conflict && !restored && (await persist());
+      const ok = saved || (await confirmDiscard());
       asking.current = false;
       if (ok) blocker.proceed();
       else blocker.reset();
-    });
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reacts to the blocker only
   }, [blocker]);
 
   const discardDraft = async () => {
@@ -171,8 +178,6 @@ export function Editor({
     setRestored(null);
   };
 
-  // Set when saving hit a 409: today's entry was written or changed elsewhere (another tab or device).
-  const [conflict, setConflict] = useState<Entry | null>(null);
 
   /** Loads the version that won: the entry itself, or (for a new entry) today's entry made elsewhere. */
   const loadOtherVersion = async (): Promise<Entry | null> => {
@@ -189,9 +194,10 @@ export function Editor({
     return toEntry(rec, plain);
   };
 
-  /** Encrypts and stores the page. `target` overwrites a specific stored version. */
-  const persist = (target?: { id: string; version: number }) =>
-    run(async () => {
+  /** Encrypts and stores the page; resolves true once saved. `target` overwrites a specific stored version. */
+  const persist = async (target?: { id: string; version: number }): Promise<boolean> => {
+    let ok = false;
+    await run(async () => {
       const id = target?.id ?? entry?.id ?? crypto.randomUUID();
       const plain = { title: title.trim(), content, rating, feelings };
       // The entry id is bound into the ciphertext, so encrypt for the record actually being written.
@@ -208,6 +214,7 @@ export function Editor({
         setRestored(null);
         onSaved(toEntry(rec, plain));
         setSavedAt(new Date());
+        ok = true;
       } catch (err) {
         if (err instanceof ApiError && err.status === 401)
           throw new Error('Not saved yet: your session ended. Sign in again, then save. Your text is still here.');
@@ -225,11 +232,26 @@ export function Editor({
         throw err;
       }
     });
+    if (!ok) failedAt.current = snapshot();
+    return ok;
+  };
+
+  // Autosave: shortly after typing stops. Not while nothing is written, a conflict or a restored draft
+  // waits for a decision, or the last attempt failed and nothing has changed since (no retry loops).
+  const blank = !title.trim() && !content.trim();
+  const snapshot = () => JSON.stringify([title, content, rating, feelings]);
+  const failedAt = useRef<string | null>(null);
+  useEffect(() => {
+    if (!dirty || blank || busy || conflict || restored || failedAt.current === snapshot()) return;
+    const t = setTimeout(() => void persist(), 1500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-armed on every edit
+  }, [dirty, blank, busy, conflict, restored, title, content, rating, feelings]);
 
   const save = (e: FormEvent) => {
     e.preventDefault();
-    if (!title.trim() && !content.trim()) return setError('Write something first.');
-    persist();
+    if (blank) return setError('Write something first.');
+    void persist();
   };
 
   const takeOtherVersion = () => {
@@ -244,7 +266,12 @@ export function Editor({
     setError(null);
   };
 
-  const status = busy ? 'Saving…' : dirty ? 'Unsaved changes' : savedAt ? `Saved · ${timeFmt.format(savedAt)}` : entry ? 'Saved' : '';
+  const failed = !!error || !!conflict;
+  const status = busy ? 'Saving…'
+    : failed ? 'Not saved'
+      : restored ? 'Draft not saved yet'
+        : dirty ? (blank ? '' : 'Editing…')
+          : savedAt ? `Saved · ${timeFmt.format(savedAt)}` : entry ? 'Saved' : '';
   const today = new Date();
 
   return (
@@ -256,8 +283,13 @@ export function Editor({
           <span className="caps">{today.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</span>
         </span>
         <span className="spacer" />
-        <span className="save-status" role="status">
+        <span className={`save-status${failed ? ' failed' : ''}`} role="status">
           {status}
+          {error && !busy && (
+            <button type="button" className="link-button" onClick={() => void persist()}>
+              Retry
+            </button>
+          )}
         </span>
       </header>
 
@@ -289,11 +321,12 @@ export function Editor({
       )}
       {restored && (
         <div className="draft-note" role="status">
-          <span>
-            Restored your unsaved draft from {timeFmt.format(new Date(restored.savedAt))}. Save to keep it.
-          </span>
+          <span>Restored writing you hadn't saved, from {timeFmt.format(new Date(restored.savedAt))}.</span>
+          <button type="button" className="primary" disabled={busy || blank} onClick={() => void persist()}>
+            Save it
+          </button>
           <button type="button" className="ghost" onClick={discardDraft}>
-            Discard draft
+            Discard
           </button>
         </div>
       )}
@@ -379,12 +412,8 @@ export function Editor({
 
       <footer className="today-foot">
         <span className="lock-note">
-          <LockIcon size={14} /> Only you can read this · editable until midnight
+          <LockIcon size={14} /> Only you can read this · saves as you write · editable until midnight
         </span>
-        <span className="spacer" />
-        <button className="primary" disabled={busy || !dirty}>
-          {busy ? 'Saving…' : 'Save'}
-        </button>
       </footer>
     </form>
   );

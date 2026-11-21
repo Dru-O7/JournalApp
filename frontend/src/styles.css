@@ -201,7 +201,8 @@ i.r5, .cal-day.r5, .mood-dot.r5 { background: var(--hm-r5); }
 .today-num { font-family: var(--serif); font-size: 5.5rem; line-height: 0.85; color: var(--accent); }
 .today-day { display: flex; flex-direction: column; gap: 0.2rem; padding-bottom: 0.2rem; font-weight: 500; }
 .caps { font-size: 0.8rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); font-weight: 400; }
-.save-status { font-size: 0.82rem; color: var(--muted); padding-bottom: 0.35rem; }
+.save-status { display: inline-flex; align-items: baseline; gap: 0.5rem; font-size: 0.82rem; color: var(--muted); padding-bottom: 0.35rem; }
+.save-status.failed { color: var(--danger); font-weight: 600; }
 .today-prompt { margin: 0; font-family: var(--serif); font-style: italic; font-size: 1.1rem; color: var(--muted); }
 .link-button { border: none; background: none; padding: 0.25rem 0.1rem; color: var(--accent); font: inherit; font-family: var(--sans); font-style: normal; font-size: 0.85rem; cursor: pointer; }
 .link-button:hover { text-decoration: underline; background: none; }
