@@ -1,69 +1,72 @@
+/* Night: dark-first, amber accent, serif for writing. A matching light theme follows the system setting.
+   Mood and chart colours were checked with a palette validator (monotone lightness per arm, visible steps,
+   ends clear the surface, chart colours inside the lightness band) in both themes. */
 :root {
-  --bg: #f6f3ee;
-  --surface: #fffdf9;
-  --surface-2: #f0ebe3;
-  --text: #2b2723;
-  --muted: #6f675e;
-  --border: #e2dbd0;
-  /* Form field outlines need 3:1 against the surface (WCAG 1.4.11); --border is for cards only. */
-  --border-input: #8a8174;
-  --accent: #5b4bb7;
+  --bg: #f6f4ef;
+  --rail: #ece8df;
+  --surface: #fffdf8;
+  --surface-2: #efebe3;
+  --text: #1e1d1a;
+  --text-2: #2e2b26;
+  --muted: #6a655c;
+  --border: #e2ddd2;
+  /* Form field outlines need 3:1 against the surface (WCAG 1.4.11); --border is for dividers only. */
+  --border-input: #8a8478;
+  --accent: #9a6412;
   --accent-text: #ffffff;
-  --accent-soft: #ece9fa;
+  --accent-soft: #f4e6cf;
   --danger: #b3261e;
   --danger-soft: #fbe9e7;
   --ok: #2a7449;
   --ok-soft: #e6f4ec;
-  --focus: #8a7cf0;
-  /* Activity heatmap: empty day / written day */
-  --hm-0: #ece6dc;
-  --hm-on: #6a57cc;
-  /* Mood scale, awful -> great: orange through neutral to violet (colour-blind safe, no red/green).
-     Validated with the dataviz palette checks: monotone lightness per arm, visible steps, ends clear the surface. */
-  --hm-r1: #ab4426;
-  --hm-r2: #d4805a;
-  --hm-r3: #bdb3a3;
-  --hm-r4: #a094e2;
-  --hm-r5: #5b4bb7;
-  /* Charts: the series that matters, the context behind it, and the hairline grid */
-  --chart-line: #5b4bb7;
+  --focus: #b7791f;
+  --hm-0: #e8e3d9;
+  --hm-on: #9a6412;
+  --hm-r1: #9c3f24;
+  --hm-r2: #cc764c;
+  --hm-r3: #ada392;
+  --hm-r4: #6d8db5;
+  --hm-r5: #2f5079;
+  --chart-line: #9a6412;
   --chart-context: #8d8579;
-  --chart-grid: #ebe5dc;
-  --shadow: 0 1px 2px rgba(43, 39, 35, 0.06), 0 4px 16px rgba(43, 39, 35, 0.06);
+  --chart-grid: #e7e1d6;
+  --shadow: 0 1px 2px rgba(30, 29, 26, 0.05), 0 6px 20px rgba(30, 29, 26, 0.06);
   --radius: 12px;
-  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
-  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --serif: 'Literata Variable', 'Iowan Old Style', Georgia, serif;
+  --sans: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #181614;
-    --surface: #211f1c;
-    --surface-2: #2a2724;
-    --text: #ece6dd;
-    --muted: #a59d92;
-    --border: #3a3631;
-    --border-input: #7a7268;
-    --accent: #a99cf5;
-    --accent-text: #17151f;
-    --accent-soft: #2c2843;
+    --bg: #131518;
+    --rail: #0f1114;
+    --surface: #1a1d21;
+    --surface-2: #22252a;
+    --text: #ebe7df;
+    --text-2: #d9d4ca;
+    --muted: #a19d94;
+    --border: #2a2d33;
+    --border-input: #6b6e75;
+    --accent: #e3a84f;
+    --accent-text: #1a1408;
+    --accent-soft: #2f2618;
     --danger: #f2a49c;
     --danger-soft: #3a2220;
     --ok: #8fd3aa;
     --ok-soft: #1f3328;
-    --focus: #a99cf5;
-    --hm-0: #2f2c28;
-    --hm-on: #9d8fe8;
-    --hm-r1: #e3785a;
-    --hm-r2: #8f5945;
-    --hm-r3: #57524b;
-    --hm-r4: #6e63b6;
-    --hm-r5: #a093ec;
-    --chart-line: #8f81e6;
-    --chart-context: #8a837a;
-    --chart-grid: #312e2a;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --focus: #f0c27e;
+    --hm-0: #1d2024;
+    --hm-on: #e3a84f;
+    --hm-r1: #e07c5a;
+    --hm-r2: #9d5f48;
+    --hm-r3: #5a564f;
+    --hm-r4: #6683ad;
+    --hm-r5: #9cbbe6;
+    --chart-line: #c08732;
+    --chart-context: #7e776e;
+    --chart-grid: #26292e;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
     color-scheme: dark;
   }
 }
@@ -78,7 +81,7 @@ body {
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
 }
-h1, h2, h3 { font-family: var(--serif); font-weight: 600; line-height: 1.2; margin: 0 0 0.5rem; }
+h1, h2, h3 { font-family: var(--serif); font-weight: 500; line-height: 1.2; margin: 0 0 0.5rem; letter-spacing: -0.005em; }
 h1 { font-size: 1.9rem; }
 h2 { font-size: 1.35rem; }
 h3 { font-size: 1.1rem; }

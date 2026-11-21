@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import App from './App';
 import { SessionProvider } from './session';
+import '@fontsource-variable/inter';
+import '@fontsource-variable/literata';
+import '@fontsource-variable/literata/wght-italic.css';
 import './styles.css';
 
 // A data router (rather than <BrowserRouter>) so the editor can block navigation while it has
